@@ -1,13 +1,15 @@
 // Headless render check: serve the demo, seek to each scripted moment with window.__lanesKit.seek(t),
 // assert the right pieces are on screen and nothing overflows, and save a screenshot per moment.
-// Usage: node scripts/render-check.mjs [outDir]   (env CHROMIUM=/path/to/chrome overrides the browser)
+// Usage: node scripts/render-check.mjs [outDir] [--film]   (env CHROMIUM=/path/to/chrome overrides the browser)
+// --film checks the demo film's script (demo/film-timeline.js, ?film) instead of the 27 s demo.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { serve } from './serve.mjs'
-import { MOMENTS } from '../demo/timeline.js'
 
-const out = process.argv[2] ?? 'shots'
+const film = process.argv.includes('--film')
+const { MOMENTS } = await import(film ? '../demo/film-timeline.js' : '../demo/timeline.js')
+const out = process.argv.slice(2).find(a => !a.startsWith('--')) ?? 'shots'
 mkdirSync(out, { recursive: true })
 const server = await serve(0)
 const base = `http://127.0.0.1:${server.address().port}/demo/`
@@ -23,7 +25,7 @@ try {
       const errors = []
       page.on('pageerror', e => errors.push(String(e)))
       page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
-      await page.goto(`${base}?capture&theme=${themeName}`)
+      await page.goto(`${base}?capture&theme=${themeName}${film ? '&film' : ''}`)
       await page.waitForFunction(() => window.__lanesKit)
       for (const [name, t] of Object.entries(MOMENTS)) {
         if (label === 'narrow' && !['spinUp', 'bargeIn', 'answer'].includes(name)) continue

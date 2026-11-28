@@ -35,9 +35,11 @@
   </div>
   <script type="module">
     import { mountLanesPanel } from '../dist/lanes-kit.js'
-    import { DURATION, viewAt } from './timeline.js'
 
     const q = new URLSearchParams(location.search)
+    // ?film loads the demo film's slower 46 s script (film-timeline.js) instead of the 27 s demo.
+    const { DURATION, viewAt } = await import(q.has('film') ? './film-timeline.js' : './timeline.js')
+    document.getElementById('scrub').max = String(DURATION)
     const themeName = q.get('theme') === 'canvas' ? 'canvas' : 'talk'
     document.body.classList.toggle('canvas', themeName === 'canvas')
     if (q.has('capture')) document.body.classList.add('capture')
