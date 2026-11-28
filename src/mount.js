@@ -1,0 +1,218 @@
+// Thin DOM mounting. Each mount runs one rAF loop (capped at `fps`), pauses while the tab is hidden,
+// respects prefers-reduced-motion (one still frame per change, no loop), and pauses the orbit while the
+// pointer is over it. Data comes in through update(blackboardJson); the store stamps the times a lane
+// spun up, a lane's words changed and an entry appeared, on the mount's own clock, then the pure
+// renderers draw from (view, t).
+import { feedInit, feedReduce } from './feed.js'
+import { isLaneStatus, normalize } from './model.js'
+import { renderVoiceOrb } from './orb.js'
+import { renderLaneOrbit } from './orbit.js'
+import { panelParts } from './panel.js'
+import { renderLaneRail } from './rail.js'
+import { renderBlackboardFeed } from './feedView.js'
+import { theme } from './themes.js'
+
+/**
+ * A store that folds successive reads into a renderable view, stamping event times on `clock()`.
+ * Pure apart from the clock you pass, so tests and films can drive it with a fake clock.
+ */
+export function createLanesStore({ config = [], clock = () => 0 } = {}) {
+  let cfg = config
+  let feed = feedInit()
+  let call = { state: 'idle' }
+  let explicit = false
+  const seen = new Map() // lane id -> {since, text, textAt, pulseAt}
+  let view = { call, lanes: [], epoch: 0, feed }
+
+  function derive(norm) {
+    const now = clock()
+    const lanes = norm.lanes.map(l => {
+      let s = seen.get(l.id)
+      if (!s) {
+        s = { since: l.since ?? now, text: null, textAt: null, pulseAt: null }
+        seen.set(l.id, s)
+      }
+      if (l.text && l.text !== s.text) {
+        s.text = l.text
+        s.textAt = now
+        s.pulseAt = now
+      }
+      return { ...l, since: s.since, textAt: s.textAt, pulseAt: s.pulseAt }
+    })
+    const autoState = lanes.some(l => l.state === 'thinking') ? 'thinking' : 'idle'
+    return { call: explicit ? call : { ...call, state: autoState }, lanes, epoch: norm.epoch, feed }
+  }
+
+  let last = { epoch: 0, entries: [], lanes: {} }
+  return {
+    /** Feed one Blackboard.read() JSON (or z0live lane status). `config` optionally replaces the lane list. */
+    update(json, nextConfig) {
+      if (nextConfig) cfg = nextConfig
+      last = json ?? last
+      if (!isLaneStatus(last)) feed = feedReduce(feed, last, clock())
+      view = derive(normalize(last, cfg))
+      return view
+    },
+    /** Set the voice's state (idle / listening / thinking / answered / verified / corrected / barge-in). */
+    setCall(state, extra = {}) {
+      explicit = state != null
+      const now = clock()
+      call = { ...call, ...extra, state: state ?? 'idle' }
+      if (extra.said !== undefined) call.saidAt = extra.saidAt ?? now
+      view = derive(normalize(last, cfg))
+      return view
+    },
+    get view() { return view }
+  }
+}
+
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/**
+ * The loop behind every mount: draws `draw(t, orbitT, reduce)` each frame, or once when still.
+ * @returns {{start():void, stop():void, frame():void, seek(t:number):void, clock():number, destroy():void, hover(el:Element):void}}
+ */
+export function createLoop(draw, { fps = 30, reduce = 'auto', now = () => performance.now() / 1000 } = {}) {
+  const t0 = now()
+  let raf = 0
+  let lastDraw = -1
+  let seekT = null
+  let pauseAt = null
+  let pausedFor = 0
+  const isReduced = () => (reduce === 'auto' ? reducedMotion() : Boolean(reduce))
+  const clock = () => (seekT ?? now() - t0)
+  const orbitClock = () => (pauseAt != null ? pauseAt : clock() - pausedFor)
+  const frame = () => draw(clock(), orbitClock(), isReduced())
+  const tick = () => {
+    raf = 0
+    if (typeof document !== 'undefined' && document.hidden) return
+    const t = clock()
+    if (t - lastDraw >= 1 / fps - 0.002) {
+      lastDraw = t
+      frame()
+    }
+    if (!isReduced() && seekT == null) raf = requestAnimationFrame(tick)
+  }
+  const start = () => { if (!raf) raf = requestAnimationFrame(tick) }
+  const stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0 }
+  const onVis = () => { if (!document.hidden) start() }
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis)
+  const cleanups = []
+  return {
+    start, stop, frame, clock,
+    /** Freeze at t (frame-exact capture); seek(null) resumes the live clock. */
+    seek(t) {
+      seekT = t
+      pauseAt = null
+      pausedFor = 0
+      if (t == null) start()
+      else { stop(); frame() }
+    },
+    /** Pause the planets while the pointer is over `el` (the voice orb keeps moving). */
+    hover(el) {
+      const enter = () => { if (pauseAt == null) pauseAt = orbitClock() }
+      const leave = () => { if (pauseAt != null) { pausedFor = clock() - pauseAt; pauseAt = null } }
+      el.addEventListener('pointerenter', enter)
+      el.addEventListener('pointerleave', leave)
+      cleanups.push(() => { el.removeEventListener('pointerenter', enter); el.removeEventListener('pointerleave', leave) })
+    },
+    paused: () => pauseAt != null,
+    kick() { isReduced() || seekT != null ? frame() : start() },
+    destroy() {
+      stop()
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis)
+      cleanups.forEach(f => f())
+    }
+  }
+}
+
+const setHtml = (el, html, cache, k) => {
+  if (cache[k] === html) return
+  cache[k] = html
+  el.innerHTML = html
+}
+
+/**
+ * Mount a LanesPanel into `el`.
+ * @param {HTMLElement} el
+ * @param {{theme?:'talk'|'canvas'|object, config?:object[], size?:number, reduce?:'auto'|boolean, fps?:number, max?:number}} [opts]
+ * @returns {{update(json:object, config?:object[]):void, setCall(state:string, extra?:object):void, seek(t:number|null):void, render(view:object, t:number):void, readonly view:object, destroy():void}}
+ */
+export function mountLanesPanel(el, opts = {}) {
+  const th = theme(opts.theme)
+  el.classList.add('lk-root', 'lk-panel')
+  el.dataset.lkTheme = th.name
+  el.innerHTML = '<div class="lk-stage"><div class="lk-orbit-host"></div><div class="lk-call-host"></div></div><div class="lk-rail-host"></div><div class="lk-feed-host"></div>'
+  const host = k => el.querySelector(`.lk-${k}-host`)
+  const cache = {}
+  let fixed = null // a view supplied by render() (demo / film), else the store's
+  let loop
+  const store = createLanesStore({ config: opts.config, clock: () => loop.clock() })
+  loop = createLoop((t, orbitT, reduce) => {
+    const view = fixed ?? store.view
+    const parts = panelParts(view, t, { theme: th, size: opts.size, reduce, orbitT, paused: loop.paused(), max: opts.max })
+    host('orbit').innerHTML = parts.orbit
+    setHtml(host('call'), parts.call, cache, 'call')
+    setHtml(host('rail'), parts.rail, cache, 'rail')
+    setHtml(host('feed'), parts.feed, cache, 'feed')
+  }, { fps: opts.fps, reduce: opts.reduce })
+  loop.hover(host('orbit'))
+  loop.start()
+  return {
+    update(json, config) { fixed = null; store.update(json, config); loop.kick() },
+    setCall(state, extra) { fixed = null; store.setCall(state, extra); loop.kick() },
+    /** Draw an explicit view at t (scripted timelines, films). */
+    render(view, t) { fixed = view; loop.seek(t) },
+    seek: t => loop.seek(t),
+    get view() { return fixed ?? store.view },
+    destroy() { loop.destroy(); el.innerHTML = '' }
+  }
+}
+
+/** Mount just the VoiceOrb. */
+export function mountVoiceOrb(el, opts = {}) {
+  let state = opts.state ?? 'idle'
+  el.classList.add('lk-root')
+  el.dataset.lkTheme = theme(opts.theme).name
+  const loop = createLoop((t, _o, reduce) => { el.innerHTML = renderVoiceOrb(state, t, { theme: opts.theme, size: opts.size, reduce }) }, opts)
+  loop.start()
+  return { setState(s) { state = s; loop.kick() }, seek: t => loop.seek(t), destroy() { loop.destroy(); el.innerHTML = '' } }
+}
+
+/** Mount just the LaneOrbit; update() takes Blackboard.read() JSON. */
+export function mountLaneOrbit(el, opts = {}) {
+  let loop
+  const store = createLanesStore({ config: opts.config, clock: () => loop.clock() })
+  el.classList.add('lk-root')
+  el.dataset.lkTheme = theme(opts.theme).name
+  loop = createLoop((t, orbitT, reduce) => {
+    el.innerHTML = renderLaneOrbit(store.view, t, { theme: opts.theme, size: opts.size, reduce, orbitT, paused: loop.paused() })
+  }, opts)
+  loop.hover(el)
+  loop.start()
+  return { update(json, config) { store.update(json, config); loop.kick() }, setCall(s, x) { store.setCall(s, x); loop.kick() }, seek: t => loop.seek(t), destroy() { loop.destroy(); el.innerHTML = '' } }
+}
+
+/** Mount just the LaneRail. */
+export function mountLaneRail(el, opts = {}) {
+  let loop
+  const store = createLanesStore({ config: opts.config, clock: () => loop.clock() })
+  const cache = {}
+  el.classList.add('lk-root')
+  el.dataset.lkTheme = theme(opts.theme).name
+  loop = createLoop((t, _o, reduce) => setHtml(el, renderLaneRail(store.view, t, { theme: opts.theme, reduce }), cache, 'r'), { ...opts, fps: opts.fps ?? 20 })
+  loop.start()
+  return { update(json, config) { store.update(json, config); loop.kick() }, seek: t => loop.seek(t), destroy() { loop.destroy(); el.innerHTML = '' } }
+}
+
+/** Mount just the BlackboardFeed. */
+export function mountBlackboardFeed(el, opts = {}) {
+  let loop
+  const store = createLanesStore({ config: opts.config, clock: () => loop.clock() })
+  const cache = {}
+  el.classList.add('lk-root')
+  el.dataset.lkTheme = theme(opts.theme).name
+  loop = createLoop((t, _o, reduce) => setHtml(el, renderBlackboardFeed(store.view.feed, t, { theme: opts.theme, reduce, lanes: store.view.lanes, max: opts.max }), cache, 'f'), { ...opts, fps: opts.fps ?? 20 })
+  loop.start()
+  return { update(json, config) { store.update(json, config); loop.kick() }, seek: t => loop.seek(t), destroy() { loop.destroy(); el.innerHTML = '' } }
+}

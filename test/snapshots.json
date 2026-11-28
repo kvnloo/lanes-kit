@@ -1,0 +1,15 @@
+{
+  "talk/idle@1": "cbab2c7c745185b7",
+  "talk/listening@3": "6e8e90b76dce99c6",
+  "talk/spinUp@5.9": "bfe4952e8cc16a1b",
+  "talk/supersede@12.6": "f275afa57ddc00e9",
+  "talk/bargeIn@15.4": "154b6d2497d30f12",
+  "talk/answer@23": "816530443446509b",
+  "canvas/idle@1": "d95c5383941100dd",
+  "canvas/listening@3": "7acd186cc392875f",
+  "canvas/spinUp@5.9": "3729483305337ad2",
+  "canvas/supersede@12.6": "bd339691c6baac25",
+  "canvas/bargeIn@15.4": "cf61b35931125ab1",
+  "canvas/answer@23": "4afad72e2c2ab40e",
+  "orb/thinking@2.5": "5a4d253b07c32f9a"
+}

@@ -1,0 +1,76 @@
+{
+  "source": "hermes-talk talk_blackboard.Blackboard.read(), branch feat/lanes-blackboard @ 17a6ed8",
+  "before": {
+    "epoch": 0,
+    "entries": [
+      {
+        "id": 2,
+        "epoch": 0,
+        "author": "small-1",
+        "kind": "answer",
+        "text": "That was the unit suite only.",
+        "confidence": 0.7,
+        "status": "verified",
+        "supersedes": null,
+        "superseded_by": null,
+        "created": 1795908277.806839,
+        "updated": 1795908277.8068411,
+        "verified_by": "large-1"
+      },
+      {
+        "id": 3,
+        "epoch": 0,
+        "author": "large-1",
+        "kind": "answer",
+        "text": "212 passed, 3 skipped.",
+        "confidence": 0.9,
+        "status": "corrected",
+        "supersedes": 1,
+        "superseded_by": null,
+        "created": 1795908277.8068428,
+        "updated": 1795908277.8068428
+      }
+    ],
+    "lanes": {
+      "fast-1": "answered",
+      "large-1": "answered",
+      "small-2": "thinking"
+    }
+  },
+  "after": {
+    "epoch": 1,
+    "entries": [],
+    "lanes": {
+      "fast-1": "thinking"
+    }
+  },
+  "lateWriteRefused": true,
+  "history": [
+    {
+      "id": 1,
+      "epoch": 0,
+      "author": "fast-1",
+      "kind": "answer",
+      "text": "Yes: 212 passed, 0 failed.",
+      "confidence": 0.55,
+      "status": "draft",
+      "supersedes": null,
+      "superseded_by": 3,
+      "created": 1795908277.806835,
+      "updated": 1795908277.8068428
+    },
+    {
+      "id": 3,
+      "epoch": 0,
+      "author": "large-1",
+      "kind": "answer",
+      "text": "212 passed, 3 skipped.",
+      "confidence": 0.9,
+      "status": "corrected",
+      "supersedes": 1,
+      "superseded_by": null,
+      "created": 1795908277.8068428,
+      "updated": 1795908277.8068428
+    }
+  ]
+}
