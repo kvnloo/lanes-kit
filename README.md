@@ -73,7 +73,7 @@ length, pulse rate, ease). Themes differ in structure as well as colour.
 | `terminal` | Talk's CLI surface: all monospace, box-drawing tree rail, bracketed pills, braille-grid orb, glyph planets, pixel trails | crisp, no overshoot |
 | `paper` | light and editorial: ink on warm paper, serif, hairlines, underlined state words | gentle, no bounce |
 | `synth` | neon night: magenta and cyan, glow strokes, light-streak trails, grid floor | bouncy and quick |
-| `jarvis` | a cyan HUD on near-black: hairline rules, mono readouts, condensed caps for the call state; paired with the **Jarvis orb** | quick, crisp, light overshoot |
+| `jarvis` | true black with the Jarvis orb's own cyan, violet and mint as accents: pastel hairlines, an iridescent header rule and call state, rounded cards; paired with the **Jarvis orb** | soft and unhurried, long trails |
 
 | | | | |
 |---|---|---|---|
@@ -145,30 +145,43 @@ mountLanesPanel(el, { theme: 'talk', orb: 'my-orb' })   // or set `orb` on a the
   library's bare entry (`ice-orb/bare`, no lane orbits, because lanes-kit draws its own) and embeds the
   orb's SVG unchanged. The dependency is pinned to a commit: `"ice-orb": "github:kvnloo/ice-orb#9df5a62"`.
   The `canvas` theme uses ice-orb by default.
-- **jarvis-orb** ([cyber1443/jarvis-ai-orb-web-animation](https://github.com/cyber1443/jarvis-ai-orb-web-animation),
-  MIT, [demo](https://cyber1443.github.io/jarvis-ai-orb-web-animation/)): a glowing particle sphere with a
-  bright core, thin dashed orbital rings and chunky flat bands, filaments and data packets, driven by four
-  moods (`idle`, `thinking`, `success`, `alert`) that ease into each other, with a pulse on every change. The
-  library is React + three.js with a per-frame loop and has no framework-free core, so the adapter **ports its
-  visual logic** instead of importing it: its geometry, shaders, palette, mood numbers and per-frame formulas
-  are copied (see `src/adapters/jarvis-orb/`, licence notice in `src/adapters/jarvis-orb/LICENSE` and in the
-  adapter's bundle). Only the time model differs: the original eases with a per-frame lerp and accumulates
-  rotation per frame, which cannot be replayed, so the same motion is written as a closed-form function of
-  `(state, prev, since, t)`. `seek(t)` is therefore frame-exact, in any order. The orb keeps its own cyan
-  palette whatever the theme; the layer only maps states onto moods and adds an error tone and a voice throb.
-  The `jarvis` theme uses it by default.
+- **jarvis-orb** ([TheStack-ai/jarvis-orb](https://github.com/TheStack-ai/jarvis-orb), MIT, by thestack-ai):
+  a noise-displaced, morphing iridescent blob (cyan, blue, violet and mint bands, a soft fresnel rim, a
+  subtle bloom) with faint dust around it, on black. Its ethos is that *the orb shows what the brain is
+  doing*: each brain event has its own reaction. The original is a Tauri desktop app with a
+  `requestAnimationFrame` loop, so the adapter **ports `orb/src/orb.js`** instead of importing it: the
+  vertex shader (single-octave simplex displacement), the fragment shader (gradient, fresnel glow,
+  holographic iridescence, alert overlay), the sphere, the ambient motes, the sub-orbs, the event particles
+  and the `EffectComposer` + `UnrealBloomPass` chain are copied into `src/adapters/jarvis-orb/` (licence
+  notice in `src/adapters/jarvis-orb/LICENSE` and in the adapter's bundle). Only the time model differs:
+  the original lerps every uniform 3% per frame toward targets that events overwrite, which cannot be
+  replayed, so the same filter is written in closed form over `(call state, prev, since, fx, lanes, t)`.
+  The noise is driven by `t` and the bloom is a pure function of the frame, so `seek(t)` is frame-exact in
+  any order. `prefers-reduced-motion` shows one settled pose. The `jarvis` theme uses it by default.
 
-  | call state | mood |
-  |---|---|
-  | `idle` | idle |
-  | `listening`, `thinking`, `dispatching`, `working`, `searching`, `escalating`, `council`, `corrected` | thinking |
-  | `answered`, `verified` | success |
-  | `barge-in`, `conflict`, `error` | alert (`error` also tints the orb toward the theme's `bad` tone) |
-  | `speaking` | idle, plus a voice throb (the pulse rides a 2.6 Hz beat while the voice talks) |
+  The orb's README event table, mapped onto lanes-kit (the reactions are the orb's own; the layer only says
+  when they fire):
 
-  Two builds, one orb: the core registers `jarvis-orb` as a **dependency-free vector build** (the same seeded
-  geometry projected into SVG, no three.js; what node, tests and a no-WebGL browser draw). To draw the real
-  three.js scene, import `lanes-kit/adapters/jarvis-orb` and register it over that name:
+  | the orb's event | its reaction | lanes-kit trigger |
+  |---|---|---|
+  | memory saved | particles absorb into the orb | a lane's draft or evidence lands on the board (`packet`, `progress`) |
+  | contradiction detected | red / orange pulse | a conflict or a correction (`conflict`, `correct`; entering `conflict` / `corrected`) |
+  | entity state changed | cyan flash + scale pulse | a draft is verified, a verdict lands (`verify`, `verdict`, `council-verdict`; entering `verified`) |
+  | search executed | violet shift | held while the call is `thinking`, `searching`, `dispatching`, `working`, `escalating` or in `council`; an `escalate` fires it once |
+  | context compressed | shrink, brighten, expand | the epoch bumps (barge-in, topic change) or the board shelves a council (`bump`, `council-close`; entering `barge-in`) |
+  | team dispatched | splits into sub-orbs | lanes spin up (their `since`, grouped within 1.5 s): a brief birth moment, then the lanes' own planets orbit |
+  | (voice) | gentle breathing: the surface livens with a smoothed level | `speaking`, `answered` (a host can pass its own smoothed `level`) |
+  | (error) | the alert overlay held, surface stilled | `error` |
+
+  Two looks of one shader: `demo` (default) is the orb in the project's README demo GIF, which matches the
+  hero orb on its landing page (colours straight to the screen, horizontal bands, a pale cyan rim, a livelier
+  surface); `v3` is `orb.js` exactly as committed (its own "desaturated, less is more" tuning, ACES tone
+  mapping). Pick one with `theme.jarvis.look`.
+
+  Two builds, one orb: the core registers `jarvis-orb` as a **dependency-free vector build** (the same
+  silhouette from the same simplex noise, gradients for the bands; what node, tests and a no-WebGL browser
+  draw). To draw the real three.js scene, import `lanes-kit/adapters/jarvis-orb` and register it over that
+  name:
 
   ```js
   import { registerOrbAdapter, mountLanesPanel } from 'lanes-kit'
@@ -179,7 +192,8 @@ mountLanesPanel(el, { theme: 'talk', orb: 'my-orb' })   // or set `orb` on a the
 
   With WebGL, `marks()` embeds one PNG frame of the three.js scene as an `<image>` (so it stays pure SVG like
   every adapter); `setJarvisRenderer('vector' | 'webgl' | 'auto')` forces a build and `jarvisRenderer()`
-  says which is live. `prefers-reduced-motion` shows one settled pose. `three` is an optional peer
+  says which is live. Inside a lane orbit the adapter also receives the board's `fx` and the `lanes` (an
+  additive option of the adapter contract; other orb families ignore it). `three` is an optional peer
   dependency (only needed if you bundle from `src/`); the committed `dist/` file already contains it.
   The demo takes `?orb=jarvis` (which also picks the `jarvis` theme when no `?theme=` is given) on
   `demo/index.html`, `demo/gallery.html` and `demo/stage.html`; `?jarvis=vector` keeps the vector build.
@@ -308,10 +322,11 @@ hashes after a deliberate visual change. `scripts/readme-media.sh` regenerates `
   (`MODE_FRAMES`, `resolvePreset`) is used unmodified and inlined into `dist/lanes-kit.js`.
 - [ice-orb](https://github.com/kvnloo/ice-orb), MIT, used unmodified through its `ice-orb/bare` entry and
   inlined into `dist/lanes-kit.js`.
-- [jarvis-ai-orb-web-animation](https://github.com/cyber1443/jarvis-ai-orb-web-animation) by **cyber1443**,
-  MIT. Its orb (geometry, shaders, palette, mood numbers, per-frame formulas) is ported to a framework-free
-  scene in `src/adapters/jarvis-orb/`; the original licence notice is kept there and in the adapter's
-  bundle. [three.js](https://threejs.org) (MIT) is inlined into `dist/adapters/jarvis-orb.js` only.
+- [jarvis-orb](https://github.com/TheStack-ai/jarvis-orb) by **thestack-ai** (TheStack-ai), MIT. Its orb
+  (`orb/src/orb.js`: shaders, simplex noise, sphere, particles, sub-orbs, bloom chain, event reactions and
+  their numbers) is ported to a framework-free scene in `src/adapters/jarvis-orb/`; the `demo` look takes its
+  numbers from the project's landing-page orb and README demo. The original licence notice is kept there and
+  in the adapter's bundle. [three.js](https://threejs.org) (MIT) is inlined into `dist/adapters/jarvis-orb.js` only.
 - The orbit, spring split-out, trails and rail rows are ported from the voice-lanes canvas film and
   Glide's lane orbit.
 

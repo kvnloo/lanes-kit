@@ -1,4 +1,4 @@
-/*! lanes-kit 0.1.0 | MIT | Kevin Rajan. Bundles thinking-orbs/engine (MIT, Jakub Antalik), ice-orb (MIT, Kevin Rajan) and the vector build of the jarvis orb (MIT, cyber1443). */
+/*! lanes-kit 0.1.0 | MIT | Kevin Rajan. Bundles thinking-orbs/engine (MIT, Jakub Antalik), ice-orb (MIT, Kevin Rajan) and the vector build of the jarvis orb (MIT, thestack-ai). */
 
 // node_modules/thinking-orbs/dist/index-B8WsUNf5.js
 function lerp(a, b, f) {
@@ -451,15 +451,15 @@ function polyPath(verts) {
     total += l;
   }
   return (f) => {
-    let target = f * total;
+    let target2 = f * total;
     let i = 0;
-    while (target > L[i] && i < V - 1) {
-      target -= L[i];
+    while (target2 > L[i] && i < V - 1) {
+      target2 -= L[i];
       i++;
     }
     const a = verts[i];
     const b = verts[(i + 1) % V];
-    const ff = L[i] ? Math.min(1, target / L[i]) : 0;
+    const ff = L[i] ? Math.min(1, target2 / L[i]) : 0;
     return [a[0] + (b[0] - a[0]) * ff, a[1] + (b[1] - a[1]) * ff];
   };
 }
@@ -521,14 +521,14 @@ var frameMorph = (size, t, o) => {
   let seg = 0;
   let acc = 0;
   for (let k2 = 0; k2 < n3; k2++) {
-    const target = k2 / n3 * total;
-    while (acc + L[seg] < target && seg < M - 1) {
+    const target2 = k2 / n3 * total;
+    while (acc + L[seg] < target2 && seg < M - 1) {
       acc += L[seg];
       seg++;
     }
     const a = pts[seg];
     const b = pts[(seg + 1) % M];
-    const f = L[seg] ? Math.min(1, (target - acc) / L[seg]) : 0;
+    const f = L[seg] ? Math.min(1, (target2 - acc) / L[seg]) : 0;
     const x = (a[0] + (b[0] - a[0]) * f) * pulse;
     const y = (a[1] + (b[1] - a[1]) * f) * pulse;
     dots.push({
@@ -1140,372 +1140,475 @@ var iceOrbAdapter = {
 };
 
 // src/adapters/jarvis-orb/mood.js
-/*! Jarvis orb moods: state targets, palettes and size presets ported from jarvis-ai-orb-web-animation
- *  (https://github.com/cyber1443/jarvis-ai-orb-web-animation, MIT, Copyright (c) 2026 cyber1443; the licence
- *  notice is in ./LICENSE and is bundled into dist/adapters/jarvis-orb.js). The numbers below are the
- *  original's, unchanged. What is new here is only the time model: the original eases its moods with a
- *  per-frame lerp and accumulates rotation with a per-frame dt, which cannot be replayed. This file keeps
- *  the same motion as closed-form functions of (state, prev, since, t), so any frame can be drawn on its
- *  own (frame-exact film capture, seek). */
-var STATE_TARGETS = Object.freeze({
-  idle: { energy: 0.72, rotationSpeed: 0.48, particleSpeed: 0.55, shellRadius: 1, ringSpread: 0.88, filamentOpacity: 0.34, coreScale: 0.92, bloom: 0.55 },
-  thinking: { energy: 1.08, rotationSpeed: 1.35, particleSpeed: 1.24, shellRadius: 1.06, ringSpread: 1.06, filamentOpacity: 0.5, coreScale: 1.05, bloom: 0.82 },
-  success: { energy: 1.24, rotationSpeed: 0.82, particleSpeed: 1.08, shellRadius: 1.12, ringSpread: 1.16, filamentOpacity: 0.64, coreScale: 1.18, bloom: 1 },
-  alert: { energy: 0.94, rotationSpeed: 0.92, particleSpeed: 0.92, shellRadius: 1.04, ringSpread: 0.98, filamentOpacity: 0.46, coreScale: 1, bloom: 0.74 }
+/*! Jarvis orb reactions, ported from TheStack-ai/jarvis-orb orb/src/orb.js (https://github.com/TheStack-ai/jarvis-orb,
+ *  MIT, Copyright (c) 2026 thestack-ai; the licence notice is in ./LICENSE and is bundled into
+ *  dist/adapters/jarvis-orb.js). The uniforms, idle values, per-event targets and timings below are the
+ *  original's `targets` / `triggerAnimation` numbers. What is new is only the time model: the original lerps
+ *  every uniform 3% per 60 fps frame toward a target that events overwrite, and resets to idle when an
+ *  event's timer runs out. That cannot be replayed, so this file writes the same motion in closed form: the
+ *  targets form a piecewise signal over (call state, prev, since, fx, lanes), and each uniform is that signal
+ *  through the same first-order filter, summed analytically. Any frame can be drawn on its own (seek, film). */
+var TAU2 = -1 / (60 * Math.log(1 - 0.03));
+var ORIGINAL = Object.freeze({
+  idle: { scale: 1, displacement: 0.08, glow: 0.3, alertMix: 0, bloom: 0.12 },
+  colors: { color1: 4890303, color2: 7032736, glow: 6011092, alert: 13386854, flash: 54527, violet1: 10182911, violet2: 12288255 },
+  breathe: { amp: 0.025, rate: 0.6 },
+  spin: { y: 0.06, x: 0.03, xAmp: 0.05 },
+  noise: { freq: 1.8, speed: 0.3 },
+  iri: { speed: 0.6 }
 });
-var MOODS = Object.freeze(Object.keys(STATE_TARGETS));
-var CHANNELS = Object.keys(STATE_TARGETS.idle);
-var SIZE_PRESETS = Object.freeze({
-  hero: { px: 640, particleCount: 660, filamentCount: 74, ringSegments: 168, sceneScale: 0.82, dpr: 2 },
-  panel: { px: 320, particleCount: 460, filamentCount: 50, ringSegments: 144, sceneScale: 0.88, dpr: 2.25 },
-  avatar: { px: 112, particleCount: 165, filamentCount: 18, ringSegments: 128, sceneScale: 0.82, dpr: 3.5 }
+var REACTIONS = Object.freeze({
+  // memory_save: particles fly in and the orb swells and glows
+  absorb: { dur: 3, set: { glow: 0.8, displacement: 0.22, scale: 1.1, bloom: 0.25 }, burst: true },
+  // memory_contradict: the muted red overlay, a rougher surface
+  pulse: { dur: 3.5, set: { alertMix: 0.8, displacement: 0.28, glow: 0.7, bloom: 0.3, scale: 1.05 } },
+  // entity_update: a bright cyan flash and a scale pulse
+  flash: { dur: 2.5, set: { scale: 1.15, displacement: 0.25, glow: 0.7, bloom: 0.2, flash: 1 } },
+  // search: the violet shift
+  search: { dur: 2.5, set: { violet: 1, scale: 0.9, glow: 0.7, displacement: 0.18, bloom: 0.2 } },
+  // context_compact: shrink, brighten, expand (the orb eases back when the hold ends; the hold is shortened
+  // from 2.5 s so the expand lands while the new turn starts, not seconds later)
+  compact: { dur: 1.1, set: { scale: 0.45, glow: 0.9, displacement: 0.03, bloom: 0.3 } },
+  // team_dispatch: the orb shrinks and three sub-orbs bud out (a birth moment here: the lanes' planets take over)
+  split: { dur: 2, set: { scale: 0.7 }, subs: true }
 });
-var PALETTES = Object.freeze({
-  cyan: { core: 15400959, primary: 3732735, secondary: 1681663, tertiary: 8388590, deep: 407890 },
-  aurora: { core: 15925247, primary: 5830655, secondary: 2934783, tertiary: 10158068, deep: 473702 },
-  ember: { core: 16777215, primary: 5109503, secondary: 959977, tertiary: 10092528, deep: 339786 }
+var REACTION_NAMES = Object.freeze(Object.keys(REACTIONS));
+var SUB_ORBS = Object.freeze([[-1, 0.6, 0], [1, 0.6, 0], [0, -0.9, 0]]);
+var FX_REACTION = Object.freeze({
+  packet: "absorb",
+  progress: "absorb",
+  conflict: "pulse",
+  correct: "pulse",
+  verify: "flash",
+  verdict: "flash",
+  "council-verdict": "flash",
+  escalate: "search",
+  bump: "compact",
+  "council-close": "compact"
+});
+var ENTRY_REACTION = Object.freeze({
+  verified: "flash",
+  conflict: "pulse",
+  corrected: "pulse",
+  "barge-in": "compact"
 });
 var MOOD_OF = Object.freeze({
-  idle: "idle",
-  listening: "thinking",
-  thinking: "thinking",
-  dispatching: "thinking",
-  working: "thinking",
-  searching: "thinking",
-  escalating: "thinking",
-  council: "thinking",
-  corrected: "thinking",
-  speaking: "idle",
-  answered: "success",
-  verified: "success",
-  conflict: "alert",
-  "barge-in": "alert",
-  error: "alert"
+  idle: "rest",
+  listening: "listen",
+  thinking: "search",
+  dispatching: "search",
+  working: "search",
+  searching: "search",
+  escalating: "search",
+  council: "search",
+  corrected: "rest",
+  speaking: "speak",
+  answered: "speak",
+  verified: "rest",
+  conflict: "rest",
+  "barge-in": "rest",
+  error: "error"
 });
-var moodOf = (state) => MOOD_OF[state] ?? "idle";
-var isSpeaking = (state) => state === "speaking";
-var isError = (state) => state === "error";
-var PULSE_KICK = Object.freeze({ idle: 0.2, thinking: 0.62, alert: 0.88, success: 1.25 });
-var TAU_STATE = 0.2;
-var PULSE_DECAY = -60 * Math.log(0.925);
-var SPEAK = Object.freeze({ hz: 2.6, lo: 0.12, hi: 0.5 });
-var BREATH_RATE = 1.55;
+var MOODS = Object.freeze(["rest", "listen", "search", "speak", "error"]);
+var moodOf = (state) => MOOD_OF[state] ?? "rest";
+var isSpeaking = (state) => moodOf(state) === "speak";
+var HELD = {
+  rest: {},
+  listen: { displacement: 0.12, glow: 0.4 },
+  search: REACTIONS.search.set,
+  speak: {},
+  error: { alertMix: 0.8, displacement: 0.03, glow: 0.1, bloom: 0.12 }
+};
+var CHANNELS = Object.freeze(["scale", "displacement", "glow", "alertMix", "bloom", "violet", "flash", "calm"]);
+var REST = { ...ORIGINAL.idle, violet: 0, flash: 0, calm: 1 };
+var SPEAK = Object.freeze({ displacement: 0.1, scale: 0.035, ease: 0.45 });
 var STILL_T = 3.1;
-var paletteOf = (th) => PALETTES[th?.jarvis?.palette] ?? PALETTES.cyan;
-var hex = (n3) => "#" + (n3 >>> 0).toString(16).padStart(6, "0");
-var num = (h) => parseInt(h.slice(1), 16);
-var ERROR_CORE = "#ffe8e4";
-function tintedPalette(palette, bad, k) {
-  if (!k) return palette;
-  return {
-    ...palette,
-    core: num(mix(hex(palette.core), ERROR_CORE, k)),
-    primary: num(mix(hex(palette.primary), bad, k)),
-    secondary: num(mix(hex(palette.secondary), bad, k * 0.85)),
-    tertiary: num(mix(hex(palette.tertiary), "#ffb4a8", k))
-  };
+var DISPATCH_GAP = 1.5;
+var HORIZON = 9;
+var target = (mood, reaction) => {
+  const held = { ...REST, ...HELD[mood] };
+  if (!reaction) return held;
+  return { ...held, ...REACTIONS[reaction].set, calm: 0 };
+};
+function voiceLevel(t) {
+  const v = 0.5 + 0.22 * Math.sin(t * 2.1 * 1.7) + 0.16 * Math.sin(t * 3.7 * 1.1 + 1.3) + 0.12 * Math.sin(t * 5.3 * 0.9 + 0.4);
+  return clamp01(v);
 }
-var settle = (P, T, dt) => T + (P - T) * Math.exp(-dt / TAU_STATE);
-var settleIntegral = (P, T, dt) => T * dt + (P - T) * TAU_STATE * (1 - Math.exp(-dt / TAU_STATE));
+function eventsOf(state, t, o = {}) {
+  const evs = [];
+  for (const f of o.fx ?? []) {
+    const r = FX_REACTION[f.kind];
+    if (r && f.at <= t && t - f.at < HORIZON + REACTIONS[r].dur) evs.push({ r, at: f.at, n: 1 });
+  }
+  if (o.prev != null && o.since != null && o.prev !== state && ENTRY_REACTION[state] && o.since <= t) {
+    const r = ENTRY_REACTION[state];
+    if (!evs.some((e) => e.r === r && Math.abs(e.at - o.since) < 0.6)) evs.push({ r, at: o.since, n: 1 });
+  }
+  const spawns = (o.lanes ?? []).map((l) => l.since).filter((s) => s != null && s <= t).sort((a, b) => a - b);
+  let group = null;
+  for (const s of spawns) {
+    if (group && s - group.last <= DISPATCH_GAP) {
+      group.last = s;
+      group.n++;
+    } else {
+      group = { r: "split", at: s, last: s, n: 1 };
+      evs.push(group);
+    }
+  }
+  return evs.filter((e) => t - e.at < HORIZON + REACTIONS[e.r].dur).sort((a, b) => a.at - b.at || REACTION_NAMES.indexOf(a.r) - REACTION_NAMES.indexOf(b.r));
+}
 function frameOf2(state, t, o = {}) {
-  const ease = o.ease ?? 0.44;
   const mood = moodOf(state);
-  const T = STATE_TARGETS[mood];
   if (o.reduce) {
-    return { ...T, mood, t: STILL_T, rs: T.rotationSpeed * STILL_T, ps: T.particleSpeed * STILL_T, pulse: 0, breath: 0, tint: isError(state) ? 1 : 0, settled: true };
+    const T = target(mood, null);
+    return { ...T, mood, reaction: null, t: STILL_T, rotY: ORIGINAL.spin.y * STILL_T, rotX: Math.sin(STILL_T * ORIGINAL.spin.x) * ORIGINAL.spin.xAmp, breath: 0, speak: 0, level: 0, subs: [], burst: null, settled: true };
   }
   const changing = o.prev != null && o.since != null && o.prev !== state;
-  const since = changing ? o.since : null;
-  const dt = since == null ? Infinity : Math.max(0, t - since);
-  const moving = since != null && t > since && dt < 12 * TAU_STATE;
-  const P = changing ? STATE_TARGETS[moodOf(o.prev)] : T;
-  const f = { mood, t, settled: !moving };
-  for (const c of CHANNELS) f[c] = !changing || t <= since ? changing ? P[c] : T[c] : settle(P[c], T[c], dt);
-  const steady = !changing || t <= since;
-  const from = changing ? P : T;
-  const integral = (c) => steady ? from[c] * t : P[c] * since + settleIntegral(P[c], T[c], dt);
-  f.rs = integral("rotationSpeed");
-  f.ps = integral("particleSpeed");
-  const kick = changing && t >= since ? PULSE_KICK[mood] * Math.exp(-PULSE_DECAY * dt) : 0;
-  let talk2 = 0;
-  if (isSpeaking(state)) talk2 = changing ? io(clamp01(dt / ease)) : 1;
-  else if (changing && isSpeaking(o.prev)) talk2 = 1 - io(clamp01(dt / ease));
-  const beat = SPEAK.lo + (SPEAK.hi - SPEAK.lo) * (0.5 + 0.5 * Math.sin(t * SPEAK.hz * 2 * Math.PI));
-  f.pulse = Math.min(1.7, Math.max(kick, beat * talk2));
-  f.breath = Math.sin(t * BREATH_RATE);
-  const tintTo = isError(state) ? 1 : 0;
-  const tintFrom = changing && isError(o.prev) ? 1 : 0;
-  f.tint = changing ? tintFrom + (tintTo - tintFrom) * io(clamp01(dt / ease)) : tintTo;
+  const since = changing ? o.since : -Infinity;
+  const moodAt = (u) => u < since ? moodOf(o.prev) : mood;
+  const evs = eventsOf(state, t, o);
+  const windows = evs.map((e, i) => ({ ...e, end: Math.min(e.at + REACTIONS[e.r].dur, evs[i + 1]?.at ?? Infinity) }));
+  const reactionAt = (u) => {
+    for (let i = windows.length - 1; i >= 0; i--) if (windows[i].at <= u) return u < windows[i].end ? windows[i].r : null;
+    return null;
+  };
+  const targetAt = (u) => target(moodAt(u), reactionAt(u));
+  const bps = [...new Set([since, ...windows.flatMap((w2) => [w2.at, w2.end])].filter((b) => Number.isFinite(b) && b <= t && t - b < HORIZON + 4))].sort((a, b) => a - b);
+  const eps = 1e-9;
+  const start = targetAt((bps[0] ?? t) - eps);
+  const f = { mood, t };
+  for (const c of CHANNELS) f[c] = start[c];
+  let moving = false;
+  for (const b of bps) {
+    const before = targetAt(b - eps);
+    const after = targetAt(b);
+    const k = 1 - Math.exp(-(t - b) / TAU2);
+    if (k < 1 - 1e-6) moving = true;
+    for (const c of CHANNELS) f[c] += (after[c] - before[c]) * k;
+  }
+  f.reaction = reactionAt(t);
+  const w = ORIGINAL.breathe.rate;
+  const gain = 1 / Math.sqrt(1 + (w * TAU2) ** 2);
+  f.breath = Math.sin(w * t - Math.atan(w * TAU2)) * gain * f.calm;
+  f.scale += ORIGINAL.breathe.amp * f.breath;
+  let speak = isSpeaking(state) ? 1 : 0;
+  if (changing && t >= since) {
+    const from = isSpeaking(o.prev) ? 1 : 0;
+    speak = from + (speak - from) * io(clamp01((t - since) / SPEAK.ease));
+  } else if (changing) speak = isSpeaking(o.prev) ? 1 : 0;
+  f.speak = speak;
+  f.level = speak ? o.level ?? voiceLevel(t) : 0;
+  f.displacement += SPEAK.displacement * f.level * speak;
+  f.scale += SPEAK.scale * f.level * speak;
+  f.rotY = t * ORIGINAL.spin.y;
+  f.rotX = Math.sin(t * ORIGINAL.spin.x) * ORIGINAL.spin.xAmp;
+  const sp = [...windows].reverse().find((e) => e.r === "split" && e.at <= t && t - e.at < REACTIONS.split.dur + 0.6);
+  f.subs = [];
+  if (sp) {
+    const age = t - sp.at;
+    const out = io(clamp01(age / 0.55));
+    const fade = 1 - io(clamp01((age - REACTIONS.split.dur + 0.5) / 1.1));
+    const count = Math.min(3, Math.max(sp.n, 3));
+    for (let i = 0; i < count; i++) {
+      const [x, y, z] = SUB_ORBS[i];
+      const s = 0.7 * out * fade;
+      if (s > 1e-4) f.subs.push({ x: x * out * (1 + 0.15 * (1 - fade)), y: y * out * (1 + 0.15 * (1 - fade)), z, s, i });
+    }
+  }
+  const ab = [...windows].reverse().find((e) => e.r === "absorb" && e.at <= t);
+  f.burst = ab && t - ab.at < 4.5 ? { age: t - ab.at, seed: Math.round(ab.at * 1e3) } : null;
+  f.settled = !moving && !f.subs.length && !f.burst;
   return f;
 }
-
-// src/adapters/jarvis-orb/geometry.js
-/*! Jarvis orb geometry, ported from jarvis-ai-orb-web-animation (MIT, Copyright (c) 2026 cyber1443, see ./LICENSE).
- *  The point fields, filaments, dashed rings and spokes are generated by the original's own seeded formulas,
- *  as plain arrays, so the WebGL scene and the vector fallback draw the very same orb. */
-var TAU2 = Math.PI * 2;
-var seeded = (seed) => {
-  const v = Math.sin(seed * 12.9898) * 43758.5453;
-  return v - Math.floor(v);
-};
-function spherePoint(index, count, radius = 1) {
-  const offset = 2 / count;
-  const increment = Math.PI * (3 - Math.sqrt(5));
-  const y = index * offset - 1 + offset / 2;
-  const r = Math.sqrt(Math.max(0, 1 - y * y));
-  const phi = index * increment;
-  return [Math.cos(phi) * r * radius, y * radius, Math.sin(phi) * r * radius];
+var hex3 = (h) => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255];
+var mix3 = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+function colorsOf(f, look) {
+  const C2 = ORIGINAL.colors;
+  const c1 = mix3(mix3(hex3(look.color1), hex3(look.violet1 ?? C2.violet1), f.violet), hex3(look.flash ?? C2.flash), f.flash);
+  const c2 = mix3(hex3(look.color2), hex3(look.violet2 ?? C2.violet2), f.violet);
+  return { color1: c1, color2: c2, glow: hex3(look.glow), alert: hex3(look.alert ?? C2.alert) };
 }
-function particleField(count, radius) {
-  const positions = new Float32Array(count * 3);
-  const seeds = new Float32Array(count);
-  for (let i = 0; i < count; i++) {
-    const b = spherePoint(i, count, radius * (0.88 + seeded(i + 2.1) * 0.26));
-    const jitter = 0.965 + seeded(i + 11.4) * 0.075;
-    positions.set([b[0] * jitter, b[1] * jitter, b[2] * jitter], i * 3);
-    seeds[i] = seeded(i + 41.2);
+var LOOKS = Object.freeze({
+  v3: { pipeline: "composer", size: 1, color1: 4890303, color2: 7032736, glow: 6011092, restDisplacement: 0.08, iriBase: 0.05, iriFresnel: 0.3, iriX: 3, iriFreq: 1, bloom: 1, glowGain: 1, alertCalm: 0, dispGain: 1, burst: 0.05, dust: 0.01, dustOpacity: 0.25, alpha: 0.9 },
+  demo: { pipeline: "raw", color1: 4500166, color2: 6060228, glow: 9430015, size: 1, restDisplacement: 0.2, iriBase: 0.19, iriFresnel: 0.1, iriX: 1, iriFreq: 1.5, bloom: 0.5, glowGain: 0.45, alert: 15224892, alertCalm: 0.75, dispGain: 0.6, burst: 0.11, dust: 0.025, dustOpacity: 0.5, alpha: 0.92 }
+});
+var lookOf = (th) => LOOKS[th?.jarvis?.look] ?? LOOKS.demo;
+var glowOf = (f, look) => ORIGINAL.idle.glow + (f.glow - ORIGINAL.idle.glow) * look.glowGain;
+var displacementOf = (f, look) => Math.max(0, look.restDisplacement + (f.displacement - ORIGINAL.idle.displacement) * look.dispGain);
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = a + 1831565813 >>> 0;
+    let x = a;
+    x = Math.imul(x ^ x >>> 15, x | 1);
+    x ^= x + Math.imul(x ^ x >>> 7, x | 61);
+    return ((x ^ x >>> 14) >>> 0) / 4294967296;
+  };
+}
+var AMBIENT = (() => {
+  const r = rng(1443);
+  const out = [];
+  for (let i = 0; i < 30; i++) {
+    const theta = r() * Math.PI * 2;
+    const phi = Math.acos(2 * r() - 1);
+    const rad = 1.1 + r() * 0.6;
+    out.push({ x: rad * Math.sin(phi) * Math.cos(theta), y: rad * Math.sin(phi) * Math.sin(theta), z: rad * Math.cos(phi), speed: 0.1 + r() * 0.3 });
   }
-  return { positions, seeds };
+  return out;
+})();
+function ambientAt(i, t) {
+  const m = AMBIENT[i];
+  const r = Math.hypot(m.x, m.z);
+  const a = Math.atan2(m.z, m.x) + m.speed * 0.15 * t;
+  return [Math.cos(a) * r, m.y, Math.sin(a) * r];
 }
-function packetField(count) {
-  const positions = new Float32Array(count * 3);
-  const seeds = new Float32Array(count);
-  const directions = new Float32Array(count);
-  for (let i = 0; i < count; i++) {
-    const d = spherePoint(Math.floor(seeded(i + 71.2) * 1200), 1200, 1);
-    positions.set(d, i * 3);
-    seeds[i] = seeded(i + 95.4);
-    directions[i] = seeded(i + 18.1) > 0.48 ? 1 : -1;
-  }
-  return { positions, seeds, directions };
-}
-function filamentField(count) {
-  const a = new Float32Array(count * 3);
-  const b = new Float32Array(count * 3);
-  const seeds = new Float32Array(count);
-  for (let i = 0; i < count; i++) {
-    const s = seeded(i + 12.7);
-    const p1 = spherePoint(Math.floor(seeded(i + 4.1) * 900), 900, 0.34 + seeded(i + 8.2) * 0.42);
-    let p2;
-    if (s > 0.62) p2 = spherePoint(Math.floor(seeded(i + 44.1) * 900), 900, 0.86 + seeded(i + 32.3) * 0.32);
-    else {
-      const len = Math.hypot(...p1) || 1;
-      const k = 0.86 + seeded(i + 32.3) * 0.32;
-      p2 = p1.map((v) => v / len * k);
-    }
-    a.set(p1, i * 3);
-    b.set(p2, i * 3);
-    seeds[i] = s;
-  }
-  return { a, b, seeds };
-}
-function filamentPositions(f, time, shellRadius, pulse, out = new Float32Array(f.seeds.length * 6)) {
-  for (let i = 0; i < f.seeds.length; i++) {
-    const wave = Math.sin(time * (0.72 + f.seeds[i] * 1.8) + f.seeds[i] * 17);
-    const sa = 0.9 + wave * 0.025 + pulse * 0.025;
-    const sb = shellRadius + wave * 0.035 + pulse * 0.055;
-    const o = i * 6;
-    const k = i * 3;
-    out[o] = f.a[k] * sa;
-    out[o + 1] = f.a[k + 1] * sa;
-    out[o + 2] = f.a[k + 2] * sa;
-    out[o + 3] = f.b[k] * sb;
-    out[o + 4] = f.b[k + 1] * sb;
-    out[o + 5] = f.b[k + 2] * sb;
+var DAMP = -60 * Math.log(0.985);
+var FADE = -60 * Math.log(0.992);
+var ABSORB_R = 0.78;
+function burstAt(burst) {
+  if (!burst) return [];
+  const r = rng(burst.seed);
+  const out = [];
+  const e = Math.exp(-DAMP * burst.age);
+  const k = -1.2 / DAMP + (1 + 1.2 / DAMP) * e;
+  const op = 0.8 * Math.exp(-FADE * burst.age);
+  for (let i = 0; i < 50; i++) {
+    const theta = r() * Math.PI * 2;
+    const phi = Math.acos(2 * r() - 1);
+    const rad = 1.8 + r() * 0.6;
+    const kr = rad * k;
+    const a = kr > ABSORB_R ? op * clamp01((kr - ABSORB_R) / 0.25) : 0;
+    out.push([kr * Math.sin(phi) * Math.cos(theta), kr * Math.sin(phi) * Math.sin(theta), kr * Math.cos(phi), a]);
   }
   return out;
 }
-function dashedRing(radius, segments, dashSeed) {
-  const v = [];
-  for (let i = 0; i < segments; i++) {
-    if (!(seeded(i * 2.17 + dashSeed) > 0.34)) continue;
-    const s = i / segments * TAU2;
-    const e = (i + 0.64 + seeded(i + dashSeed) * 0.18) / segments * TAU2;
-    v.push(Math.cos(s) * radius, Math.sin(s) * radius, 0, Math.cos(e) * radius, Math.sin(e) * radius, 0);
+
+// src/adapters/jarvis-orb/noise.js
+/*! 3D simplex noise, a line-for-line JS copy of the GLSL `snoise` in TheStack-ai/jarvis-orb orb/src/orb.js
+ *  (itself Ashima Arts / Stefan Gustavson's webgl-noise, MIT). MIT, Copyright (c) 2026 thestack-ai, see ./LICENSE.
+ *  The vector build and the tests use it to find the same silhouette the vertex shader displaces. */
+var mod289 = (x) => x - Math.floor(x * (1 / 289)) * 289;
+var permute = (x) => mod289((x * 34 + 1) * x);
+var taylorInvSqrt = (r) => 1.79284291400159 - 0.85373472095314 * r;
+function snoise(vx, vy, vz) {
+  const C0 = 1 / 6;
+  const C1 = 1 / 3;
+  const s = (vx + vy + vz) * C1;
+  let ix = Math.floor(vx + s);
+  let iy = Math.floor(vy + s);
+  let iz = Math.floor(vz + s);
+  const t = (ix + iy + iz) * C0;
+  const x0x = vx - ix + t;
+  const x0y = vy - iy + t;
+  const x0z = vz - iz + t;
+  const gx = x0x >= x0y ? 1 : 0;
+  const gy = x0y >= x0z ? 1 : 0;
+  const gz = x0z >= x0x ? 1 : 0;
+  const lx = 1 - gx;
+  const ly = 1 - gy;
+  const lz = 1 - gz;
+  const i1x = Math.min(gx, lz);
+  const i1y = Math.min(gy, lx);
+  const i1z = Math.min(gz, ly);
+  const i2x = Math.max(gx, lz);
+  const i2y = Math.max(gy, lx);
+  const i2z = Math.max(gz, ly);
+  const x1x = x0x - i1x + C0;
+  const x1y = x0y - i1y + C0;
+  const x1z = x0z - i1z + C0;
+  const x2x = x0x - i2x + C1;
+  const x2y = x0y - i2y + C1;
+  const x2z = x0z - i2z + C1;
+  const x3x = x0x - 0.5;
+  const x3y = x0y - 0.5;
+  const x3z = x0z - 0.5;
+  ix = mod289(ix);
+  iy = mod289(iy);
+  iz = mod289(iz);
+  const pz = [iz, iz + i1z, iz + i2z, iz + 1].map(permute);
+  const py = [iy, iy + i1y, iy + i2y, iy + 1].map((v, k) => permute(pz[k] + v));
+  const p = [ix, ix + i1x, ix + i2x, ix + 1].map((v, k) => permute(py[k] + v));
+  const n_ = Math.fround(0.142857142857);
+  const nsx = n_ * 2 - 0;
+  const nsy = n_ * 0.5 - 1;
+  const nsz = n_ * 1 - 0;
+  const g = [];
+  for (let k = 0; k < 4; k++) {
+    const j = p[k] - 49 * Math.floor(p[k] * nsz * nsz);
+    const x_ = Math.floor(j * nsz);
+    const y_ = Math.floor(j - 7 * x_);
+    const x = x_ * nsx + nsy;
+    const y = y_ * nsx + nsy;
+    const h = 1 - Math.abs(x) - Math.abs(y);
+    const sx = Math.floor(x) * 2 + 1;
+    const sy = Math.floor(y) * 2 + 1;
+    const sh = h <= 0 ? -1 : 0;
+    let gxk = x + sx * sh;
+    let gyk = y + sy * sh;
+    let gzk = h;
+    const norm2 = taylorInvSqrt(gxk * gxk + gyk * gyk + gzk * gzk);
+    gxk *= norm2;
+    gyk *= norm2;
+    gzk *= norm2;
+    g.push([gxk, gyk, gzk]);
   }
-  return new Float32Array(v);
+  const xs = [[x0x, x0y, x0z], [x1x, x1y, x1z], [x2x, x2y, x2z], [x3x, x3y, x3z]];
+  let sum = 0;
+  for (let k = 0; k < 4; k++) {
+    const [a, b, c] = xs[k];
+    let m = Math.max(0.6 - (a * a + b * b + c * c), 0);
+    m *= m;
+    sum += m * m * (g[k][0] * a + g[k][1] * b + g[k][2] * c);
+  }
+  return 42 * sum;
 }
-var ringConfigs = (compact) => [
-  { radius: 0.5, tiltX: 0.96, tiltY: -0.18, speed: 0.36, opacity: compact ? 0.82 : 0.64, seed: 2.4 },
-  { radius: 0.72, tiltX: -0.58, tiltY: 0.32, speed: -0.54, opacity: compact ? 0.9 : 0.78, seed: 8.8 },
-  { radius: 0.91, tiltX: 0.25, tiltY: 1, speed: 0.44, opacity: compact ? 0.82 : 0.7, seed: 15.5 },
-  { radius: 1.12, tiltX: -0.14, tiltY: -0.7, speed: -0.22, opacity: compact ? 0.68 : 0.58, seed: 24.1 }
-];
-var flatRingConfigs = (compact) => [
-  { radius: 0.56, radial: 0.038, depth: 0.048, gap: 0, dash: 0, seed: 0, tiltX: 0.72, tiltY: -0.34, speed: -0.34, opacity: compact ? 0.12 : 0.18 },
-  { radius: 0.69, radial: 0.088, depth: 0.032, gap: 0.32, dash: 1, seed: 0.11, tiltX: 0.2, tiltY: 0.72, speed: 0.34, opacity: compact ? 0.11 : 0.17 },
-  { radius: 0.84, radial: 0.054, depth: 0.076, gap: 0.36, dash: 4, seed: 0.43, tiltX: -0.34, tiltY: 0.92, speed: 0.26, opacity: compact ? 0.1 : 0.16 },
-  { radius: 1.02, radial: 0.112, depth: 0.028, gap: 0.46, dash: 1, seed: 0.27, tiltX: -0.92, tiltY: -0.18, speed: -0.2, opacity: compact ? 0.09 : 0.14 },
-  { radius: 1.17, radial: 0.03, depth: 0.09, gap: 0.22, dash: 3, seed: 0.62, tiltX: -0.2, tiltY: -0.86, speed: -0.28, opacity: compact ? 0.08 : 0.13 }
-];
 
 // src/adapters/jarvis-orb/vector.js
-/*! Jarvis orb vector drawing: the same orb as the WebGL scene (the original's seeded geometry, posed from the same
- *  frame object), projected by hand into SVG. It is what renders where there is no WebGL (node, tests, a
- *  locked-down browser), and it is pure: (frame, palette) -> markup. Based on jarvis-ai-orb-web-animation
- *  (MIT, Copyright (c) 2026 cyber1443, see ./LICENSE). It approximates the shaders; it is not pixel-equal. */
-var CAM_Z = 4.1;
-var HALF_FOV = Math.tan(35 / 2 * (Math.PI / 180));
-var css = (h) => "#" + (h >>> 0).toString(16).padStart(6, "0");
-function rotate(v, a, b, c) {
+/*! Jarvis orb vector drawing: the same orb as the WebGL scene, posed from the same frame object, drawn as SVG. It is
+ *  what renders where there is no WebGL (node, tests, a locked-down browser), and it is pure: (frame, look) ->
+ *  markup. The silhouette is the shader's own: the same simplex noise (./noise.js) displaces the rim of the
+ *  rotated sphere. The fill approximates the fragment shader (gradient + iridescent bands + fresnel rim) with SVG
+ *  gradients; it is not pixel-equal. Based on TheStack-ai/jarvis-orb (MIT, Copyright (c) 2026 thestack-ai, see ./LICENSE). */
+var HALF_VIEW = 1.8;
+var ORB_R = 0.75;
+var RIM_STEPS = 96;
+var lin = (v) => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+var enc = (v) => v <= 31308e-7 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+var aces = (v) => {
+  const x = v * 0.7 / 0.6;
+  return Math.max(0, Math.min(1, x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14)));
+};
+var raw = true;
+var toLin = (rgb) => raw ? rgb : rgb.map(lin);
+var out3 = (rgb) => raw ? rgb : rgb.map((v) => enc(aces(v)));
+var byte = (v) => Math.round(Math.max(0, Math.min(1, v)) * 255);
+var css = (rgb) => "#" + rgb.map((v) => byte(v).toString(16).padStart(2, "0")).join("");
+function rot(v, ax, ay) {
   let [x, y, z] = v;
-  let t = x * Math.cos(c) - y * Math.sin(c);
-  y = x * Math.sin(c) + y * Math.cos(c);
-  x = t;
-  t = x * Math.cos(b) + z * Math.sin(b);
-  z = -x * Math.sin(b) + z * Math.cos(b);
-  x = t;
-  t = y * Math.cos(a) - z * Math.sin(a);
-  z = y * Math.sin(a) + z * Math.cos(a);
-  return [x, t, z];
+  const x1 = x * Math.cos(ay) + z * Math.sin(ay);
+  const z1 = -x * Math.sin(ay) + z * Math.cos(ay);
+  x = x1;
+  z = z1;
+  const y2 = y * Math.cos(ax) - z * Math.sin(ax);
+  const z2 = y * Math.sin(ax) + z * Math.cos(ax);
+  return [x, y2, z2];
 }
-var cache2 = /* @__PURE__ */ new Map();
-function geometry(presetName) {
-  if (!cache2.has(presetName)) {
-    const p = SIZE_PRESETS[presetName];
-    cache2.set(presetName, {
-      p,
-      compact: p.px <= 120,
-      dust: particleField(p.particleCount, 1.05),
-      packets: packetField(Math.max(34, Math.round(p.particleCount * 0.11))),
-      fil: filamentField(p.filamentCount),
-      rings: ringConfigs(p.px <= 120).map((c) => ({ c, v: dashedRing(c.radius, p.ringSegments, c.seed) }))
-    });
+function unrot(v, ax, ay) {
+  let [x, y, z] = v;
+  const y1 = y * Math.cos(-ax) - z * Math.sin(-ax);
+  const z1 = y * Math.sin(-ax) + z * Math.cos(-ax);
+  y = y1;
+  z = z1;
+  return [x * Math.cos(-ay) + z * Math.sin(-ay), y, -x * Math.sin(-ay) + z * Math.cos(-ay)];
+}
+function rimPath(r, disp, scale, t, ax, ay, map, ox = 0, oy = 0) {
+  let d = "";
+  for (let i = 0; i <= RIM_STEPS; i++) {
+    const a = i / RIM_STEPS * Math.PI * 2;
+    const dir = [Math.cos(a), Math.sin(a), 0];
+    const o = unrot(dir, ax, ay).map((v) => v * r);
+    const k = snoise(o[0] * ORIGINAL.noise.freq + t * ORIGINAL.noise.speed, o[1] * ORIGINAL.noise.freq + t * ORIGINAL.noise.speed, o[2] * ORIGINAL.noise.freq + t * ORIGINAL.noise.speed);
+    const rr = (r + k * disp) * scale;
+    const [x, y] = map(ox + dir[0] * rr, oy + dir[1] * rr);
+    d += `${i ? "L" : "M"}${n(x)} ${n(y)}`;
   }
-  return cache2.get(presetName);
+  return d + "Z";
 }
-function vectorMarks2(f, palette, o) {
-  const { p, compact, dust, packets, fil, rings } = geometry(o.presetName);
-  const { cx, cy, L } = o;
-  const { t, rs, ps, pulse, energy, breath } = f;
-  const rootScale = p.sceneScale * (1 + breath * (compact ? 0.024 : 0.034));
-  const rootRot = [Math.sin(t * 0.32) * 0.055, rs * 0.72, 0];
-  const proj = (v, extraScale = 1) => {
-    const w = rotate(v, rootRot[0], rootRot[1], rootRot[2]);
-    const x = w[0] * rootScale * extraScale;
-    const y = w[1] * rootScale * extraScale;
-    const z = w[2] * rootScale * extraScale;
-    const d = CAM_Z - z;
-    const k = 1 / (d * HALF_FOV);
-    return { x: cx + x * k * (L / 2), y: cy - y * k * (L / 2), d };
-  };
+function shade(p, f, col, look) {
+  const len = Math.hypot(p[0], p[1], p[2]) || 1;
+  const nrm = p.map((v) => v / len);
+  const vd = [-p[0], -p[1], 3 - p[2]];
+  const vl = Math.hypot(vd[0], vd[1], vd[2]);
+  const fresnel = Math.pow(1 - Math.max((vd[0] * nrm[0] + vd[1] * nrm[1] + vd[2] * nrm[2]) / vl, 0), 2);
+  const gradient = (p[1] + 1) * 0.5;
+  const c1 = toLin(col.color1);
+  const c2 = toLin(col.color2);
+  const al = toLin(col.alert);
+  let base = c1.map((v, i) => v + (c2[i] - v) * gradient);
+  base = base.map((v, i) => v + (al[i] - v) * f.alertMix);
+  const phase = (p[1] * 4 + p[0] * look.iriX) * look.iriFreq + f.t * ORIGINAL.iri.speed;
+  const ib = fresnel * look.iriFresnel + look.iriBase;
+  const g = toLin(col.glow).map((v) => v * fresnel * glowOf(f, look));
+  const calm = 1 - f.alertMix * look.alertCalm;
+  return out3([base[0] + (g[0] + Math.sin(phase) * ib) * calm, base[1] + (g[1] + Math.sin(phase + 2.094) * ib) * calm, base[2] + (g[2] + Math.sin(phase + 4.189) * ib) * calm]);
+}
+function vectorMarks2(f, look, o) {
+  const { cx, cy, L, id } = o;
+  raw = look.pipeline === "raw";
+  const k = L / 2 / HALF_VIEW;
+  const map = (x, y) => [cx + x * k, cy - y * k];
+  const col = colorsOf(f, look);
+  const glow = toLin(col.glow);
   const out = [];
-  const P = css(palette.primary);
-  const S = css(palette.secondary);
-  const T = css(palette.tertiary);
-  const C2 = css(palette.core);
-  const id = o.id;
-  const haloR = ((compact ? 1.75 : 2.6) + f.bloom * (compact ? 0.32 : 0.72) + pulse * (compact ? 0.16 : 0.42) + (0.5 + breath * 0.5) * (compact ? 0.12 : 0.3)) / 2 * rootScale;
-  const haloA = (compact ? 0.12 : 0.28) + f.bloom * (compact ? 0.08 : 0.22) + pulse * (compact ? 0.04 : 0.12) + (0.5 + breath * 0.5) * (compact ? 0.028 : 0.065);
-  const k0 = 1 / (CAM_Z * HALF_FOV) * (L / 2);
-  const coreR = 0.3 * (f.coreScale + pulse * 0.08) * rootScale * k0;
-  out.push(
-    `<defs><radialGradient id="${id}h"><stop offset="0" stop-color="#ffffff" stop-opacity="0.92"/><stop offset="0.18" stop-color="${P}" stop-opacity="0.62"/><stop offset="0.48" stop-color="${P}" stop-opacity="0.18"/><stop offset="1" stop-color="${P}" stop-opacity="0"/></radialGradient><radialGradient id="${id}c"><stop offset="0" stop-color="${C2}" stop-opacity="0.95"/><stop offset="0.55" stop-color="${P}" stop-opacity="0.45"/><stop offset="1" stop-color="${P}" stop-opacity="0.05"/></radialGradient><radialGradient id="${id}p"><stop offset="0" stop-color="${P}" stop-opacity="1"/><stop offset="1" stop-color="${P}" stop-opacity="0"/></radialGradient></defs>`,
-    `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(haloR * k0)}" fill="url(#${id}h)" fill-opacity="${n2(Math.min(1, haloA * 1.6))}"/>`
-  );
-  const ringScale = f.ringSpread + pulse * 0.035 + breath * (compact ? 8e-3 : 0.016);
-  const path = (verts, tilt, spin) => {
-    let d = "";
-    for (let i = 0; i < verts.length; i += 6) {
-      const a = proj(rotate([verts[i], verts[i + 1], verts[i + 2]], tilt[0], tilt[1], spin), ringScale);
-      const b = proj(rotate([verts[i + 3], verts[i + 4], verts[i + 5]], tilt[0], tilt[1], spin), ringScale);
-      d += `M${n(a.x)} ${n(a.y)}L${n(b.x)} ${n(b.y)}`;
-    }
-    return d;
-  };
-  for (const r of rings) {
-    const op = r.c.opacity * (0.92 + f.bloom * 0.48 + pulse * 0.42);
-    out.push(`<path d="${path(r.v, [r.c.tiltX, r.c.tiltY], r.c.speed * rs)}" fill="none" stroke="${S}" stroke-width="${n2(L * 45e-4)}" stroke-opacity="${n2(Math.min(1, op))}" stroke-linecap="round"/>`);
+  const disp = displacementOf(f, look);
+  const bloomA = Math.min(0.9, f.bloom * look.bloom * 1.6);
+  const dirObj = [3 / 5, 4 / 5, 0];
+  const dv = rot(dirObj, f.rotX, f.rotY);
+  const len = Math.hypot(dv[0], dv[1]) || 1;
+  const ux = dv[0] / len;
+  const uy = dv[1] / len;
+  const R = ORB_R * f.scale * look.size;
+  const stops = [];
+  for (let i = 0; i <= 12; i++) {
+    const s = -1 + i / 12 * 2;
+    const view = [ux * s * R / f.scale, uy * s * R / f.scale, Math.sqrt(Math.max(0, 1 - s * s)) * ORB_R];
+    const p = unrot(view, f.rotX, f.rotY);
+    stops.push(`<stop offset="${n2(i / 12)}" stop-color="${css(shade(p, f, col, look))}"/>`);
   }
-  for (const c of flatRingConfigs(compact)) {
-    let d = "";
-    const steps = 48;
-    for (let i = 0; i <= steps; i++) {
-      const a = i / steps * Math.PI * 2;
-      const q = proj(rotate([Math.cos(a) * c.radius, Math.sin(a) * c.radius, 0], c.tiltX, c.tiltY, c.speed * rs), ringScale);
-      d += `${i ? "L" : "M"}${n(q.x)} ${n(q.y)}`;
-    }
-    out.push(`<path d="${d}" fill="none" stroke="${P}" stroke-width="${n2(Math.max(0.5, c.radial * k0 * rootScale * ringScale))}" stroke-opacity="${n2(Math.min(1, c.opacity * (1 + f.bloom * 0.6 + pulse * 0.5) * 1.6))}"/>`);
+  const [x1, y1] = map(-ux * R, -uy * R);
+  const [x2, y2] = map(ux * R, uy * R);
+  out.push(`<defs><linearGradient id="${id}b" gradientUnits="userSpaceOnUse" x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}">${stops.join("")}</linearGradient><radialGradient id="${id}r" gradientUnits="userSpaceOnUse" cx="${n(cx)}" cy="${n(cy)}" r="${n(R * k * 1.12)}"><stop offset="0.55" stop-color="${css(glow)}" stop-opacity="0"/><stop offset="1" stop-color="${css(glow)}" stop-opacity="${n2(Math.min(1, glowOf(f, look) * 0.9))}"/></radialGradient><radialGradient id="${id}h" gradientUnits="userSpaceOnUse" cx="${n(cx)}" cy="${n(cy)}" r="${n(R * k * 1.7)}"><stop offset="0.45" stop-color="${css(glow)}" stop-opacity="${n2(bloomA * 0.5)}"/><stop offset="1" stop-color="${css(glow)}" stop-opacity="0"/></radialGradient></defs>`);
+  out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(R * k * 1.7)}" fill="url(#${id}h)"/>`);
+  const mote = css(glow);
+  for (let i = 0; i < AMBIENT.length; i++) {
+    const [x, y, z] = ambientAt(i, f.t);
+    const [sx, sy] = map(x * (CAM / (CAM - z)), y * (CAM / (CAM - z)));
+    out.push(`<circle cx="${n(sx)}" cy="${n(sy)}" r="${n2(Math.max(0.35, look.dust * k * 0.9))}" fill="${mote}" fill-opacity="${n2(look.dustOpacity)}"/>`);
   }
-  const fp = filamentPositions(fil, ps, f.shellRadius + pulse * 0.025, pulse);
-  let fd = "";
-  for (let i = 0; i < fp.length; i += 6) {
-    const a = proj(rotate([fp[i], fp[i + 1], fp[i + 2]], 0, 0.09 * t + rs * 0.05, 0));
-    const b = proj(rotate([fp[i + 3], fp[i + 4], fp[i + 5]], 0, 0.09 * t + rs * 0.05, 0));
-    fd += `M${n(a.x)} ${n(a.y)}L${n(b.x)} ${n(b.y)}`;
+  const rim = rimPath(ORB_R, disp, f.scale * look.size, f.t, f.rotX, f.rotY, map);
+  out.push(`<path d="${rim}" fill="url(#${id}b)" fill-opacity="${n2(look.alpha)}"/>`, `<path d="${rim}" fill="url(#${id}r)"/>`);
+  for (const s of f.subs) {
+    const p = rimPath(0.2, 0.06, s.s, f.t, f.rotX, f.rotY, map, s.x, s.y);
+    out.push(`<path d="${p}" fill="url(#${id}b)" fill-opacity="${n2(look.alpha)}"/>`);
   }
-  const filOp = ((compact ? 0.035 : 0.07) + f.filamentOpacity * (compact ? 0.14 : 0.28) + pulse * (compact ? 0.025 : 0.06)) * Math.min(1, energy);
-  out.push(`<path d="${fd}" fill="none" stroke="${P}" stroke-width="${n2(L * 25e-4)}" stroke-opacity="${n2(Math.min(1, filOp * 1.8))}"/>`);
-  out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(coreR)}" fill="url(#${id}c)"/>`, `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(0.095 * rootScale * k0 * (f.coreScale + pulse * 0.08))}" fill="${C2}" fill-opacity="${n2(Math.min(1, (compact ? 0.34 : 0.46) + f.bloom * 0.2 + pulse * 0.18) * 1.4)}"/>`);
-  const dots = [];
-  const pointScale = compact ? 1.55 : 3.65;
-  for (let i = 0; i < dust.seeds.length; i++) {
-    const s = dust.seeds[i];
-    const wob = 1 + Math.sin(ps * (0.22 + s * 0.24) + s * 31) * 0.025 * energy + pulse * 0.035;
-    const v = rotate([dust.positions[i * 3] * wob, dust.positions[i * 3 + 1] * wob, dust.positions[i * 3 + 2] * wob], 0, -(0.13 * t + rs * 0.08), 0);
-    const q = proj(v);
-    const tw = 0.5 + 0.5 * Math.sin(ps * (1.3 + s * 2.2) + s * 64);
-    const a = (0.24 + tw * 0.82) * (0.58 + energy * 0.34 + pulse * 0.32);
-    const dia = pointScale / p.px * L * (1.08 + tw * 1.38 + pulse * 0.48) * (3 / Math.max(0.7, q.d));
-    dots.push({ x: q.x, y: q.y, r: Math.max(0.25, dia / 2), a: Math.min(1, a), d: q.d, c: tw > 0.5 ? T : P });
-  }
-  for (let i = 0; i < packets.seeds.length; i++) {
-    const s = packets.seeds[i];
-    const phase = (ps * (0.17 + s * 0.15) + s * 1.73) % 1;
-    const travel = packets.directions[i] > 0 ? phase : 1 - phase;
-    const radius = 0.14 + (1.2 + pulse * 0.04 - 0.14) * travel;
-    const dir = [packets.positions[i * 3], packets.positions[i * 3 + 1], packets.positions[i * 3 + 2]];
-    const ang = ps * (0.07 + s * 0.08) + travel * 0.34;
-    const rx = dir[0] * Math.cos(ang) - dir[2] * Math.sin(ang);
-    const rz = dir[0] * Math.sin(ang) + dir[2] * Math.cos(ang);
-    const v = rotate([rx * radius, dir[1] * radius, rz * radius], Math.sin(t * 0.26) * 0.07, 0.16 * t + rs * 0.1, 0);
-    const q = proj(v);
-    const sm = (a2, b, x) => {
-      const k = Math.max(0, Math.min(1, (x - a2) / (b - a2)));
-      return k * k * (3 - 2 * k);
-    };
-    const head = sm(0, 0.14, phase) * (1 - sm(0.84, 1, phase));
-    const boost = 1 - sm(0, 0.42, Math.abs(travel - 0.5));
-    const a = head * (0.46 + boost * 0.24) * (0.74 + energy * 0.28 + pulse * 0.34);
+  const pc = css(toLin([128 / 255, 224 / 255, 1]));
+  for (const [x, y, z, a] of burstAt(f.burst)) {
     if (a < 0.02) continue;
-    const dia = (compact ? 1.9 : 4.3) / p.px * L * (1 + boost * 0.7 + pulse * 0.36) * (3 / Math.max(0.72, q.d));
-    dots.push({ x: q.x, y: q.y, r: Math.max(0.3, dia / 2), a: Math.min(1, a * 1.3), d: q.d, c: C2 });
+    const [sx, sy] = map(x * (CAM / (CAM - z)), y * (CAM / (CAM - z)));
+    out.push(`<circle cx="${n(sx)}" cy="${n(sy)}" r="${n2(Math.max(0.5, look.burst * k * 0.6))}" fill="${pc}" fill-opacity="${n2(a)}"/>`);
   }
-  dots.sort((u, v) => v.d - u.d);
-  out.push(dots.map((d) => `<circle cx="${n(d.x)}" cy="${n(d.y)}" r="${n2(d.r)}" fill="${d.c}" fill-opacity="${n2(d.a)}"/>`).join(""));
   return out.join("");
 }
+var CAM = 3;
 
 // src/adapters/jarvis-orb/adapter.js
-var SPREAD = 1.45;
-var presetFor = (L) => L >= 400 ? "hero" : L >= 100 ? "panel" : "avatar";
+var SPREAD = HALF_VIEW / ORB_R;
 function createJarvisAdapter({ name = "jarvis-orb", frame = null } = {}) {
   const memo = /* @__PURE__ */ new Map();
   return {
     name,
-    ethos: "A glowing particle sphere with orbital rings, four eased moods (idle, thinking, success, alert) and a pulse on every change. Its own cyan palette; the layer only maps states and adds a voice throb.",
-    modeOf: (state) => `jarvis-${moodOf(state)}${isSpeaking(state) ? "-speaking" : ""}`,
+    ethos: "A noise-displaced, morphing iridescent blob (cyan / blue / violet bands, soft fresnel glow, bloom) with faint dust, that shows what the brain is doing: particles absorb when something is saved, a red pulse on a contradiction, a cyan flash when state changes, a violet shift while searching, shrink-and-expand when context compresses, sub-orbs when a team is dispatched. The layer maps lanes-kit events onto those reactions and adds a voice breath; it never restyles the orb.",
+    modeOf: (state) => `jarvis-${moodOf(state)}`,
     pad: (size) => size * (SPREAD - 1) * 0.5,
     clearCache: () => memo.clear(),
     /**
      * @param {string} state call state
      * @param {number} t seconds
-     * @param {{cx:number, cy:number, size:number, theme:object, reduce?:boolean, prev?:string, since?:number}} o
+     * @param {{cx:number, cy:number, size:number, theme:object, reduce?:boolean, prev?:string, since?:number, fx?:object[], lanes?:object[], level?:number}} o
      */
     marks(state, t, o) {
-      const th = o.theme;
-      const f = frameOf2(state, t, { prev: o.prev, since: o.since, ease: th?.motion?.ease ?? 0.44, reduce: o.reduce });
-      const palette = tintedPalette(paletteOf(th), th?.bad ?? "#ef4444", f.tint);
+      const look = lookOf(o.theme);
+      const f = frameOf2(state, t, { prev: o.prev, since: o.since, fx: o.fx, lanes: o.lanes, reduce: o.reduce, level: o.level });
       const L = o.size * SPREAD;
-      const key2 = [state, o.prev, o.since, t, o.reduce, L, th?.name, o.cx, o.cy].join("|");
+      const key2 = JSON.stringify([f, L, o.cx, o.cy, o.theme?.name, o.theme?.jarvis?.look]);
       let body2 = memo.get(key2);
       if (body2 === void 0) {
-        const url = frame ? frame(f, palette, L) : null;
-        body2 = url ? `<image href="${url}" x="${n(o.cx - L / 2)}" y="${n(o.cy - L / 2)}" width="${n(L)}" height="${n(L)}" preserveAspectRatio="none"/>` : vectorMarks2(f, palette, { cx: o.cx, cy: o.cy, L, presetName: presetFor(L), id: `jv${Math.round(o.cx)}x${Math.round(o.cy)}` });
+        const url = frame ? frame(f, look, L) : null;
+        body2 = url ? `<image href="${url}" x="${n(o.cx - L / 2)}" y="${n(o.cy - L / 2)}" width="${n(L)}" height="${n(L)}" preserveAspectRatio="none"/>` : vectorMarks2(f, look, { cx: o.cx, cy: o.cy, L, id: `jv${Math.round(o.cx)}x${Math.round(o.cy)}` });
         if (memo.size > 6) memo.delete(memo.keys().next().value);
         memo.set(key2, body2);
       }
-      return `<g data-orb="${state}" data-orb-mode="${this.modeOf(state)}" data-orb-mood="${f.mood}">${body2}</g>`;
+      return `<g data-orb="${state}" data-orb-mode="${this.modeOf(state)}" data-orb-mood="${f.mood}" data-orb-reaction="${f.reaction ?? "none"}">${body2}</g>`;
     }
   };
 }
@@ -1711,31 +1814,31 @@ var jarvis = {
   ...talk,
   name: "jarvis",
   label: "Jarvis",
-  blurb: "A cyan HUD on near-black: hairline rules, mono readouts, and the Jarvis particle orb as the voice.",
+  blurb: "Black, with the Jarvis orb's cyan, violet and mint: soft pastel rules, unhurried motion, and the morphing iridescent orb as the voice.",
   orb: "jarvis-orb",
-  jarvis: { palette: "cyan" },
-  bg: "#02070d",
-  panel: "#061219",
-  fg: "#e4fbff",
-  muted: "#7fa9b6",
-  faint: "#0e2a36",
-  border: "#12475a",
-  accent: "#38f4ff",
-  ok: "#7fffee",
-  warn: "#ffcf6e",
-  bad: "#ff5d6c",
-  info: "#19a8ff",
-  lock: "#a99bff",
-  orbNear: "#eaffff",
-  orbFar: "#063952",
-  glow: { outer: "#38f4ff", inner: "#eaffff", a: 0.3 },
-  roles: { fast: "#7fffee", small: "#38f4ff", large: "#4fa8ff", council: "#a99bff", agent: "#ffcf6e" },
-  providers: { local: "#7fffee", anthropic: "#ffcf6e", openai: "#8fffc4", google: "#6cb8ff", groq: "#ffe08a", opencode: "#b8a8ff", multi: "#38f4ff" },
+  jarvis: { look: "demo" },
+  bg: "#000000",
+  panel: "#07080c",
+  fg: "#eef6fb",
+  muted: "#8a97ab",
+  faint: "#151a24",
+  border: "#1f2633",
+  accent: "#4fd4ee",
+  ok: "#7fe8c8",
+  warn: "#ffb47a",
+  bad: "#ff6a5c",
+  info: "#5aa8ff",
+  lock: "#a48bff",
+  orbNear: "#e6f8ff",
+  orbFar: "#141a2c",
+  glow: { outer: "#4fd4ee", inner: "#a48bff", a: 0.22 },
+  roles: { fast: "#7fe8c8", small: "#4fd4ee", large: "#a48bff", council: "#5aa8ff", agent: "#ffb47a" },
+  providers: { local: "#7fe8c8", anthropic: "#ffb47a", openai: "#9ef0c6", google: "#6fb2ff", groq: "#ffd68a", opencode: "#c2b0ff", multi: "#4fd4ee" },
   planet: "sphere",
   trackDash: "1 6",
   trailStyle: "dots",
-  track: 0.5,
-  motion: { split: 1.1, decay: 7, freq: 8, trail: 7, trailDt: 0.05, pulse: 6, ease: 0.44 }
+  track: 0.42,
+  motion: { split: 1.3, decay: 7, freq: 5, trail: 8, trailDt: 0.055, pulse: 4, ease: 0.45 }
 };
 var THEMES = { talk, canvas, dash, glass, terminal, paper, synth, jarvis };
 var THEME_NAMES = Object.freeze(Object.keys(THEMES));
@@ -1851,8 +1954,8 @@ function normalize(input, config = []) {
     const checked = entries.filter((e) => e.verified_by != null && String(e.verified_by) === id);
     const last = own[own.length - 1];
     const lastCheck = checked[checked.length - 1];
-    const raw = states[id];
-    let state = raw ? laneStateOf(raw) : "idle";
+    const raw2 = states[id];
+    let state = raw2 ? laneStateOf(raw2) : "idle";
     let text = null;
     let entryId = null;
     let kind = null;
@@ -2525,7 +2628,7 @@ function renderLaneOrbit(view, t, o = {}) {
   }).join("");
   const vh = o.compact ? VIEW : VIEW_H;
   const h = Math.round(size * vh / VIEW);
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes2.length} lane${lanes2.length === 1 ? "" : "s"}">` + frameMarks(view ?? {}, t, th, o, fx.landed) + tracks(lanes2, layout, th) + (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : "") + voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at }) + councilMarks(view ?? {}, t, th, o) + fx.under + planets + fx.over + "</svg>";
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes2.length} lane${lanes2.length === 1 ? "" : "s"}">` + frameMarks(view ?? {}, t, th, o, fx.landed) + tracks(lanes2, layout, th) + (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : "") + voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at, fx: view?.fx, lanes: lanes2 }) + councilMarks(view ?? {}, t, th, o) + fx.under + planets + fx.over + "</svg>";
 }
 
 // src/rail.js
@@ -2969,12 +3072,12 @@ function renderPhoneTop(view, t, o = {}) {
   const bump = [...fx].reverse().find((f) => f.kind === "bump" && f.at <= t);
   const flash = bump && !o.reduce ? 1 - clamp01((t - bump.at) / 0.9) : 0;
   const epoch = Number(view?.epoch ?? 0);
-  let num2 = `${epoch}`;
+  let num = `${epoch}`;
   if (bump && !o.reduce && t - bump.at < ease) {
     const r = io((t - bump.at) / ease);
-    num2 = `<span class="lk-roll"><span style="opacity:${n2(1 - r)};transform:translateY(${n2(-8 * r)}px)">${bump.from}</span><span style="opacity:${n2(r)};transform:translateY(${n2(8 * (1 - r))}px)">${epoch}</span></span>`;
+    num = `<span class="lk-roll"><span style="opacity:${n2(1 - r)};transform:translateY(${n2(-8 * r)}px)">${bump.from}</span><span style="opacity:${n2(r)};transform:translateY(${n2(8 * (1 - r))}px)">${epoch}</span></span>`;
   }
-  const ep = `<span class="lk-epoch" title="Blackboard epoch: bumps on every barge-in"${flash > 0 ? ` style="--lk-flash:${n2(flash)}"` : ""}>EPOCH ${num2}</span>`;
+  const ep = `<span class="lk-epoch" title="Blackboard epoch: bumps on every barge-in"${flash > 0 ? ` style="--lk-flash:${n2(flash)}"` : ""}>EPOCH ${num}</span>`;
   return `<div class="lk-top" data-state="${esc(state)}">${st}<span class="lk-top-end">${cc}${ep}</span></div>`;
 }
 function renderPhoneCaption(view, t, o = {}) {
@@ -3324,10 +3427,10 @@ function createBlackboard({ now = () => 0, limit = 8 } = {}) {
 }
 
 // src/script.js
-var cache3 = /* @__PURE__ */ new WeakMap();
+var cache2 = /* @__PURE__ */ new WeakMap();
 function norm(read, cfg) {
-  let m = cache3.get(read);
-  if (!m) cache3.set(read, m = /* @__PURE__ */ new Map());
+  let m = cache2.get(read);
+  if (!m) cache2.set(read, m = /* @__PURE__ */ new Map());
   if (!m.has(cfg)) m.set(cfg, normalize(read, cfg));
   return m.get(cfg);
 }
@@ -3590,9 +3693,9 @@ function createLoop(draw, { fps = 30, reduce = "auto", now = () => performance.n
     }
   };
 }
-var setHtml = (el, html, cache4, k) => {
-  if (cache4[k] === html) return;
-  cache4[k] = html;
+var setHtml = (el, html, cache3, k) => {
+  if (cache3[k] === html) return;
+  cache3[k] = html;
   el.innerHTML = html;
 };
 var WIDE_SKELETON = '<div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host"></div><div class="lk-call-host"></div></div><div class="lk-rail-host"></div><div class="lk-feed-host"></div></div>';
@@ -3603,7 +3706,7 @@ function mountLanesPanel(el, opts = {}) {
   const want = opts.layout ?? "auto";
   const pick2 = () => want === "auto" ? (el.clientWidth || el.getBoundingClientRect?.().width || 1e4) < PHONE_MAX ? "phone" : "wide" : want;
   let layout = null;
-  let cache4 = {};
+  let cache3 = {};
   const host = (k) => el.querySelector(`.lk-${k}-host`);
   const ui = { sheet: false, at: null, focus: null };
   const uiNow = () => performance.now() / 1e3;
@@ -3620,7 +3723,7 @@ function mountLanesPanel(el, opts = {}) {
     layout = pick2();
     el.dataset.lkLayout = layout;
     el.innerHTML = layout === "phone" ? PHONE_SKELETON : WIDE_SKELETON;
-    cache4 = {};
+    cache3 = {};
     loop.hover(host("orbit"));
   }
   const store = createLanesStore({ config: opts.config, clock: () => loop.clock() });
@@ -3630,24 +3733,24 @@ function mountLanesPanel(el, opts = {}) {
     if (layout === "phone") {
       const scripted = view?.ui;
       const p = phoneParts(view, t, { ...o, phoneSize: opts.phoneSize ?? orbFit(), ui: scripted ?? ui, uiT: scripted ? t : uiNow() });
-      setHtml(host("top"), p.top, cache4, "top");
+      setHtml(host("top"), p.top, cache3, "top");
       host("orbit").innerHTML = p.orbit;
-      setHtml(host("caption"), p.caption, cache4, "caption");
-      setHtml(host("chips"), p.chips, cache4, "chips");
-      setHtml(host("know"), p.know, cache4, "know");
+      setHtml(host("caption"), p.caption, cache3, "caption");
+      setHtml(host("chips"), p.chips, cache3, "chips");
+      setHtml(host("know"), p.know, cache3, "know");
       const peek = el.querySelector(".lk-sheet-peek");
-      setHtml(peek, p.peek, cache4, "peek");
+      setHtml(peek, p.peek, cache3, "peek");
       peek.setAttribute("aria-expanded", String(p.sheet > 0.5));
-      setHtml(el.querySelector(".lk-sheet-body"), p.body, cache4, "body");
+      setHtml(el.querySelector(".lk-sheet-body"), p.body, cache3, "body");
       el.style.setProperty("--lk-sheet", n2(p.sheet));
       el.querySelector(".lk-sheet").toggleAttribute("data-open", p.sheet > 0.5);
       return;
     }
     const parts = panelParts(view, t, o);
     host("orbit").innerHTML = parts.orbit;
-    setHtml(host("call"), parts.call, cache4, "call");
-    setHtml(host("rail"), parts.rail, cache4, "rail");
-    setHtml(host("feed"), parts.feed, cache4, "feed");
+    setHtml(host("call"), parts.call, cache3, "call");
+    setHtml(host("rail"), parts.rail, cache3, "rail");
+    setHtml(host("feed"), parts.feed, cache3, "feed");
   }, { fps: opts.fps, reduce: opts.reduce });
   build();
   const animateUi = () => {
@@ -3776,10 +3879,10 @@ function mountLaneOrbit(el, opts = {}) {
 function mountLaneRail(el, opts = {}) {
   let loop;
   const store = createLanesStore({ config: opts.config, clock: () => loop.clock() });
-  const cache4 = {};
+  const cache3 = {};
   el.classList.add("lk-root");
   el.dataset.lkTheme = theme(opts.theme).name;
-  loop = createLoop((t, _o, reduce) => setHtml(el, renderLaneRail(store.view, t, { theme: opts.theme, reduce }), cache4, "r"), { ...opts, fps: opts.fps ?? 20 });
+  loop = createLoop((t, _o, reduce) => setHtml(el, renderLaneRail(store.view, t, { theme: opts.theme, reduce }), cache3, "r"), { ...opts, fps: opts.fps ?? 20 });
   loop.start();
   return { update(json, config) {
     store.update(json, config);
@@ -3792,10 +3895,10 @@ function mountLaneRail(el, opts = {}) {
 function mountBlackboardFeed(el, opts = {}) {
   let loop;
   const store = createLanesStore({ config: opts.config, clock: () => loop.clock() });
-  const cache4 = {};
+  const cache3 = {};
   el.classList.add("lk-root");
   el.dataset.lkTheme = theme(opts.theme).name;
-  loop = createLoop((t, _o, reduce) => setHtml(el, renderBlackboardFeed(store.view.feed, t, { theme: opts.theme, reduce, lanes: store.view.lanes, max: opts.max }), cache4, "f"), { ...opts, fps: opts.fps ?? 20 });
+  loop = createLoop((t, _o, reduce) => setHtml(el, renderBlackboardFeed(store.view.feed, t, { theme: opts.theme, reduce, lanes: store.view.lanes, max: opts.max }), cache3, "f"), { ...opts, fps: opts.fps ?? 20 });
   loop.start();
   return { update(json, config) {
     store.update(json, config);

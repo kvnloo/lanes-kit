@@ -1,154 +1,143 @@
-/*! Jarvis orb vector drawing: the same orb as the WebGL scene (the original's seeded geometry, posed from the same
- *  frame object), projected by hand into SVG. It is what renders where there is no WebGL (node, tests, a
- *  locked-down browser), and it is pure: (frame, palette) -> markup. Based on jarvis-ai-orb-web-animation
- *  (MIT, Copyright (c) 2026 cyber1443, see ./LICENSE). It approximates the shaders; it is not pixel-equal. */
+/*! Jarvis orb vector drawing: the same orb as the WebGL scene, posed from the same frame object, drawn as SVG. It is
+ *  what renders where there is no WebGL (node, tests, a locked-down browser), and it is pure: (frame, look) ->
+ *  markup. The silhouette is the shader's own: the same simplex noise (./noise.js) displaces the rim of the
+ *  rotated sphere. The fill approximates the fragment shader (gradient + iridescent bands + fresnel rim) with SVG
+ *  gradients; it is not pixel-equal. Based on TheStack-ai/jarvis-orb (MIT, Copyright (c) 2026 thestack-ai, see ./LICENSE). */
 import { n, n2 } from '../../math.js'
-import { dashedRing, filamentField, filamentPositions, flatRingConfigs, packetField, particleField, ringConfigs } from './geometry.js'
-import { SIZE_PRESETS } from './mood.js'
+import { snoise } from './noise.js'
+import { AMBIENT, ORIGINAL, ambientAt, burstAt, colorsOf, displacementOf, glowOf } from './mood.js'
 
-const CAM_Z = 4.1
-const HALF_FOV = Math.tan((35 / 2) * (Math.PI / 180))
-const css = h => '#' + (h >>> 0).toString(16).padStart(6, '0')
+export const HALF_VIEW = 1.8
+export const ORB_R = 0.75
+const RIM_STEPS = 96
 
-/** Euler XYZ (three.js default order): v' = Rx(a) * Ry(b) * Rz(c) * v. */
-function rotate(v, a, b, c) {
+// The shader writes its sums straight to the screen (no output colour pass), with colours given as sRGB hex that
+// three converts to linear. So a displayed byte is the linear value: convert inputs, never re-encode outputs.
+const lin = v => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))
+const enc = v => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)
+// three's ACESFilmicToneMapping, fitted (Narkowicz), at the original's exposure 0.7.
+const aces = v => { const x = v * 0.7 / 0.6; return Math.max(0, Math.min(1, (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14))) }
+let raw = true
+const toLin = rgb => (raw ? rgb : rgb.map(lin))
+const out3 = rgb => (raw ? rgb : rgb.map(v => enc(aces(v))))
+const byte = v => Math.round(Math.max(0, Math.min(1, v)) * 255)
+const css = rgb => '#' + rgb.map(v => byte(v).toString(16).padStart(2, '0')).join('')
+
+/** Object-space point -> after the mesh's rotation (three's default XYZ Euler: v' = Rx * Ry * v, no z). */
+function rot(v, ax, ay) {
   let [x, y, z] = v
-  let t = x * Math.cos(c) - y * Math.sin(c)
-  y = x * Math.sin(c) + y * Math.cos(c)
-  x = t
-  t = x * Math.cos(b) + z * Math.sin(b)
-  z = -x * Math.sin(b) + z * Math.cos(b)
-  x = t
-  t = y * Math.cos(a) - z * Math.sin(a)
-  z = y * Math.sin(a) + z * Math.cos(a)
-  return [x, t, z]
+  const x1 = x * Math.cos(ay) + z * Math.sin(ay)
+  const z1 = -x * Math.sin(ay) + z * Math.cos(ay)
+  x = x1
+  z = z1
+  const y2 = y * Math.cos(ax) - z * Math.sin(ax)
+  const z2 = y * Math.sin(ax) + z * Math.cos(ax)
+  return [x, y2, z2]
+}
+/** The inverse: a view-space direction back into object space. */
+function unrot(v, ax, ay) {
+  let [x, y, z] = v
+  const y1 = y * Math.cos(-ax) - z * Math.sin(-ax)
+  const z1 = y * Math.sin(-ax) + z * Math.cos(-ax)
+  y = y1
+  z = z1
+  return [x * Math.cos(-ay) + z * Math.sin(-ay), y, -x * Math.sin(-ay) + z * Math.cos(-ay)]
 }
 
-const cache = new Map()
-function geometry(presetName) {
-  if (!cache.has(presetName)) {
-    const p = SIZE_PRESETS[presetName]
-    cache.set(presetName, {
-      p,
-      compact: p.px <= 120,
-      dust: particleField(p.particleCount, 1.05),
-      packets: packetField(Math.max(34, Math.round(p.particleCount * 0.11))),
-      fil: filamentField(p.filamentCount),
-      rings: ringConfigs(p.px <= 120).map(c => ({ c, v: dashedRing(c.radius, p.ringSegments, c.seed) }))
-    })
+/** The displaced rim of a sphere of radius r at (ox, oy) in world units, as an SVG path in frame units. */
+function rimPath(r, disp, scale, t, ax, ay, map, ox = 0, oy = 0) {
+  let d = ''
+  for (let i = 0; i <= RIM_STEPS; i++) {
+    const a = (i / RIM_STEPS) * Math.PI * 2
+    const dir = [Math.cos(a), Math.sin(a), 0]
+    const o = unrot(dir, ax, ay).map(v => v * r)
+    const k = snoise(o[0] * ORIGINAL.noise.freq + t * ORIGINAL.noise.speed, o[1] * ORIGINAL.noise.freq + t * ORIGINAL.noise.speed, o[2] * ORIGINAL.noise.freq + t * ORIGINAL.noise.speed)
+    const rr = (r + k * disp) * scale
+    const [x, y] = map(ox + dir[0] * rr, oy + dir[1] * rr)
+    d += `${i ? 'L' : 'M'}${n(x)} ${n(y)}`
   }
-  return cache.get(presetName)
+  return d + 'Z'
+}
+
+/** The fragment shader's colour at an object-space point (its own normal; the shader's fresnel mixes object-space
+ *  normals with the world camera, which is what lights the bands as the mesh turns), as displayed RGB. */
+function shade(p, f, col, look) {
+  const len = Math.hypot(p[0], p[1], p[2]) || 1
+  const nrm = p.map(v => v / len)
+  const vd = [-p[0], -p[1], 3 - p[2]]
+  const vl = Math.hypot(vd[0], vd[1], vd[2])
+  const fresnel = Math.pow(1 - Math.max((vd[0] * nrm[0] + vd[1] * nrm[1] + vd[2] * nrm[2]) / vl, 0), 2)
+  const gradient = (p[1] + 1) * 0.5
+  const c1 = toLin(col.color1)
+  const c2 = toLin(col.color2)
+  const al = toLin(col.alert)
+  let base = c1.map((v, i) => v + (c2[i] - v) * gradient)
+  base = base.map((v, i) => v + (al[i] - v) * f.alertMix)
+  const phase = (p[1] * 4 + p[0] * look.iriX) * look.iriFreq + f.t * ORIGINAL.iri.speed
+  const ib = fresnel * look.iriFresnel + look.iriBase
+  const g = toLin(col.glow).map(v => v * fresnel * glowOf(f, look))
+  const calm = 1 - f.alertMix * look.alertCalm
+  return out3([base[0] + (g[0] + Math.sin(phase) * ib) * calm, base[1] + (g[1] + Math.sin(phase + 2.094) * ib) * calm, base[2] + (g[2] + Math.sin(phase + 4.189) * ib) * calm])
 }
 
 /**
  * The orb as SVG marks centred at (cx, cy), `L` user units across (the square a WebGL frame would fill).
  * @param {object} f frame object from mood.js frameOf
- * @param {{core:number, primary:number, secondary:number, tertiary:number}} palette
- * @param {{cx:number, cy:number, L:number, presetName:string, id:string}} o
+ * @param {object} look mood.js LOOKS entry
+ * @param {{cx:number, cy:number, L:number, id:string}} o
  */
-export function vectorMarks(f, palette, o) {
-  const { p, compact, dust, packets, fil, rings } = geometry(o.presetName)
-  const { cx, cy, L } = o
-  const { t, rs, ps, pulse, energy, breath } = f
-  const rootScale = p.sceneScale * (1 + breath * (compact ? 0.024 : 0.034))
-  const rootRot = [Math.sin(t * 0.32) * 0.055, rs * 0.72, 0]
-  const proj = (v, extraScale = 1) => {
-    // v is already in root space; root rotation and scale, then the perspective camera.
-    const w = rotate(v, rootRot[0], rootRot[1], rootRot[2])
-    const x = w[0] * rootScale * extraScale
-    const y = w[1] * rootScale * extraScale
-    const z = w[2] * rootScale * extraScale
-    const d = CAM_Z - z
-    const k = 1 / (d * HALF_FOV)
-    return { x: cx + x * k * (L / 2), y: cy - y * k * (L / 2), d }
-  }
+export function vectorMarks(f, look, o) {
+  const { cx, cy, L, id } = o
+  raw = look.pipeline === 'raw'
+  const k = L / 2 / HALF_VIEW
+  const map = (x, y) => [cx + x * k, cy - y * k]
+  const col = colorsOf(f, look)
+  const glow = toLin(col.glow)
   const out = []
-  const P = css(palette.primary)
-  const S = css(palette.secondary)
-  const T = css(palette.tertiary)
-  const C = css(palette.core)
-  const id = o.id
-  // Halo and core: radial gradients, sized as the sprite and the icosahedron are.
-  const haloR = ((compact ? 1.75 : 2.6) + f.bloom * (compact ? 0.32 : 0.72) + pulse * (compact ? 0.16 : 0.42) + (0.5 + breath * 0.5) * (compact ? 0.12 : 0.3)) / 2 * rootScale
-  const haloA = (compact ? 0.12 : 0.28) + f.bloom * (compact ? 0.08 : 0.22) + pulse * (compact ? 0.04 : 0.12) + (0.5 + breath * 0.5) * (compact ? 0.028 : 0.065)
-  const k0 = 1 / (CAM_Z * HALF_FOV) * (L / 2)
-  const coreR = 0.3 * (f.coreScale + pulse * 0.08) * rootScale * k0
-  out.push(
-    `<defs><radialGradient id="${id}h"><stop offset="0" stop-color="#ffffff" stop-opacity="0.92"/><stop offset="0.18" stop-color="${P}" stop-opacity="0.62"/><stop offset="0.48" stop-color="${P}" stop-opacity="0.18"/><stop offset="1" stop-color="${P}" stop-opacity="0"/></radialGradient>` +
-      `<radialGradient id="${id}c"><stop offset="0" stop-color="${C}" stop-opacity="0.95"/><stop offset="0.55" stop-color="${P}" stop-opacity="0.45"/><stop offset="1" stop-color="${P}" stop-opacity="0.05"/></radialGradient>` +
-      `<radialGradient id="${id}p"><stop offset="0" stop-color="${P}" stop-opacity="1"/><stop offset="1" stop-color="${P}" stop-opacity="0"/></radialGradient></defs>`,
-    `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(haloR * k0)}" fill="url(#${id}h)" fill-opacity="${n2(Math.min(1, haloA * 1.6))}"/>`
-  )
-  // Orbit rings (the dashed thin ones and the faint flat bands), each in its own tilted, spinning plane.
-  const ringScale = f.ringSpread + pulse * 0.035 + breath * (compact ? 0.008 : 0.016)
-  const path = (verts, tilt, spin) => {
-    let d = ''
-    for (let i = 0; i < verts.length; i += 6) {
-      const a = proj(rotate([verts[i], verts[i + 1], verts[i + 2]], tilt[0], tilt[1], spin), ringScale)
-      const b = proj(rotate([verts[i + 3], verts[i + 4], verts[i + 5]], tilt[0], tilt[1], spin), ringScale)
-      d += `M${n(a.x)} ${n(a.y)}L${n(b.x)} ${n(b.y)}`
-    }
-    return d
+  const disp = displacementOf(f, look)
+  // Bloom: a soft halo, as strong as the bloom pass is.
+  const bloomA = Math.min(0.9, f.bloom * look.bloom * 1.6)
+  // Bands: sample the shader along the iridescence gradient (object x * 3 + y * 4), seen through the mesh's spin.
+  const dirObj = [3 / 5, 4 / 5, 0]
+  const dv = rot(dirObj, f.rotX, f.rotY)
+  const len = Math.hypot(dv[0], dv[1]) || 1
+  const ux = dv[0] / len
+  const uy = dv[1] / len
+  const R = ORB_R * f.scale * look.size
+  const stops = []
+  for (let i = 0; i <= 12; i++) {
+    const s = -1 + (i / 12) * 2
+    const view = [ux * s * R / f.scale, uy * s * R / f.scale, Math.sqrt(Math.max(0, 1 - s * s)) * ORB_R]
+    const p = unrot(view, f.rotX, f.rotY)
+    stops.push(`<stop offset="${n2(i / 12)}" stop-color="${css(shade(p, f, col, look))}"/>`)
   }
-  for (const r of rings) {
-    const op = r.c.opacity * (0.92 + f.bloom * 0.48 + pulse * 0.42)
-    out.push(`<path d="${path(r.v, [r.c.tiltX, r.c.tiltY], r.c.speed * rs)}" fill="none" stroke="${S}" stroke-width="${n2(L * 0.0045)}" stroke-opacity="${n2(Math.min(1, op))}" stroke-linecap="round"/>`)
+  const [x1, y1] = map(-ux * R, -uy * R)
+  const [x2, y2] = map(ux * R, uy * R)
+  out.push(`<defs>` +
+    `<linearGradient id="${id}b" gradientUnits="userSpaceOnUse" x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}">${stops.join('')}</linearGradient>` +
+    `<radialGradient id="${id}r" gradientUnits="userSpaceOnUse" cx="${n(cx)}" cy="${n(cy)}" r="${n(R * k * 1.12)}"><stop offset="0.55" stop-color="${css(glow)}" stop-opacity="0"/><stop offset="1" stop-color="${css(glow)}" stop-opacity="${n2(Math.min(1, glowOf(f, look) * 0.9))}"/></radialGradient>` +
+    `<radialGradient id="${id}h" gradientUnits="userSpaceOnUse" cx="${n(cx)}" cy="${n(cy)}" r="${n(R * k * 1.7)}"><stop offset="0.45" stop-color="${css(glow)}" stop-opacity="${n2(bloomA * 0.5)}"/><stop offset="1" stop-color="${css(glow)}" stop-opacity="0"/></radialGradient>` +
+    `</defs>`)
+  out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(R * k * 1.7)}" fill="url(#${id}h)"/>`)
+  // Motes behind and in front are drawn together: they are faint and tiny either way.
+  const mote = css(glow)
+  for (let i = 0; i < AMBIENT.length; i++) {
+    const [x, y, z] = ambientAt(i, f.t)
+    const [sx, sy] = map(x * (CAM / (CAM - z)), y * (CAM / (CAM - z)))
+    out.push(`<circle cx="${n(sx)}" cy="${n(sy)}" r="${n2(Math.max(0.35, look.dust * k * 0.9))}" fill="${mote}" fill-opacity="${n2(look.dustOpacity)}"/>`)
   }
-  for (const c of flatRingConfigs(compact)) {
-    let d = ''
-    const steps = 48
-    for (let i = 0; i <= steps; i++) {
-      const a = (i / steps) * Math.PI * 2
-      const q = proj(rotate([Math.cos(a) * c.radius, Math.sin(a) * c.radius, 0], c.tiltX, c.tiltY, c.speed * rs), ringScale)
-      d += `${i ? 'L' : 'M'}${n(q.x)} ${n(q.y)}`
-    }
-    out.push(`<path d="${d}" fill="none" stroke="${P}" stroke-width="${n2(Math.max(0.5, c.radial * k0 * rootScale * ringScale))}" stroke-opacity="${n2(Math.min(1, c.opacity * (1 + f.bloom * 0.6 + pulse * 0.5) * 1.6))}"/>`)
+  const rim = rimPath(ORB_R, disp, f.scale * look.size, f.t, f.rotX, f.rotY, map)
+  out.push(`<path d="${rim}" fill="url(#${id}b)" fill-opacity="${n2(look.alpha)}"/>`, `<path d="${rim}" fill="url(#${id}r)"/>`)
+  for (const s of f.subs) {
+    const p = rimPath(0.2, 0.06, s.s, f.t, f.rotX, f.rotY, map, s.x, s.y)
+    out.push(`<path d="${p}" fill="url(#${id}b)" fill-opacity="${n2(look.alpha)}"/>`)
   }
-  // Filaments.
-  const fp = filamentPositions(fil, ps, f.shellRadius + pulse * 0.025, pulse)
-  let fd = ''
-  for (let i = 0; i < fp.length; i += 6) {
-    const a = proj(rotate([fp[i], fp[i + 1], fp[i + 2]], 0, 0.09 * t + rs * 0.05, 0))
-    const b = proj(rotate([fp[i + 3], fp[i + 4], fp[i + 5]], 0, 0.09 * t + rs * 0.05, 0))
-    fd += `M${n(a.x)} ${n(a.y)}L${n(b.x)} ${n(b.y)}`
-  }
-  const filOp = ((compact ? 0.035 : 0.07) + f.filamentOpacity * (compact ? 0.14 : 0.28) + pulse * (compact ? 0.025 : 0.06)) * Math.min(1, energy)
-  out.push(`<path d="${fd}" fill="none" stroke="${P}" stroke-width="${n2(L * 0.0025)}" stroke-opacity="${n2(Math.min(1, filOp * 1.8))}"/>`)
-  // Core.
-  out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(coreR)}" fill="url(#${id}c)"/>`, `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(0.095 * rootScale * k0 * (f.coreScale + pulse * 0.08))}" fill="${C}" fill-opacity="${n2(Math.min(1, (compact ? 0.34 : 0.46) + f.bloom * 0.2 + pulse * 0.18) * 1.4)}"/>`)
-  // Dust shell and data packets, depth sorted lightly by drawing the far half first.
-  const dots = []
-  const pointScale = compact ? 1.55 : 3.65
-  for (let i = 0; i < dust.seeds.length; i++) {
-    const s = dust.seeds[i]
-    const wob = 1 + Math.sin(ps * (0.22 + s * 0.24) + s * 31.0) * 0.025 * energy + pulse * 0.035
-    const v = rotate([dust.positions[i * 3] * wob, dust.positions[i * 3 + 1] * wob, dust.positions[i * 3 + 2] * wob], 0, -(0.13 * t + rs * 0.08), 0)
-    const q = proj(v)
-    const tw = 0.5 + 0.5 * Math.sin(ps * (1.3 + s * 2.2) + s * 64.0)
-    const a = (0.24 + tw * 0.82) * (0.58 + energy * 0.34 + pulse * 0.32)
-    const dia = (pointScale / p.px) * L * (1.08 + tw * 1.38 + pulse * 0.48) * (3.0 / Math.max(0.7, q.d))
-    dots.push({ x: q.x, y: q.y, r: Math.max(0.25, dia / 2), a: Math.min(1, a), d: q.d, c: tw > 0.5 ? T : P })
-  }
-  for (let i = 0; i < packets.seeds.length; i++) {
-    const s = packets.seeds[i]
-    const phase = (ps * (0.17 + s * 0.15) + s * 1.73) % 1
-    const travel = packets.directions[i] > 0 ? phase : 1 - phase
-    const radius = 0.14 + (1.2 + pulse * 0.04 - 0.14) * travel
-    const dir = [packets.positions[i * 3], packets.positions[i * 3 + 1], packets.positions[i * 3 + 2]]
-    const ang = ps * (0.07 + s * 0.08) + travel * 0.34
-    const rx = dir[0] * Math.cos(ang) - dir[2] * Math.sin(ang)
-    const rz = dir[0] * Math.sin(ang) + dir[2] * Math.cos(ang)
-    const v = rotate([rx * radius, dir[1] * radius, rz * radius], Math.sin(t * 0.26) * 0.07, 0.16 * t + rs * 0.1, 0)
-    const q = proj(v)
-    const sm = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
-    const head = sm(0, 0.14, phase) * (1 - sm(0.84, 1, phase))
-    const boost = 1 - sm(0, 0.42, Math.abs(travel - 0.5))
-    const a = head * (0.46 + boost * 0.24) * (0.74 + energy * 0.28 + pulse * 0.34)
+  const pc = css(toLin([0x80 / 255, 0xe0 / 255, 1]))
+  for (const [x, y, z, a] of burstAt(f.burst)) {
     if (a < 0.02) continue
-    const dia = ((compact ? 1.9 : 4.3) / p.px) * L * (1 + boost * 0.7 + pulse * 0.36) * (3.0 / Math.max(0.72, q.d))
-    dots.push({ x: q.x, y: q.y, r: Math.max(0.3, dia / 2), a: Math.min(1, a * 1.3), d: q.d, c: C })
+    const [sx, sy] = map(x * (CAM / (CAM - z)), y * (CAM / (CAM - z)))
+    out.push(`<circle cx="${n(sx)}" cy="${n(sy)}" r="${n2(Math.max(0.5, look.burst * k * 0.6))}" fill="${pc}" fill-opacity="${n2(a)}"/>`)
   }
-  dots.sort((u, v) => v.d - u.d)
-  out.push(dots.map(d => `<circle cx="${n(d.x)}" cy="${n(d.y)}" r="${n2(d.r)}" fill="${d.c}" fill-opacity="${n2(d.a)}"/>`).join(''))
   return out.join('')
 }
+const CAM = 3

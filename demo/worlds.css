@@ -5,17 +5,19 @@
 .world[data-world='talk'] { background: #0b0b0b; }
 .world[data-world='canvas'] { background: radial-gradient(90% 80% at 50% 38%, #0e3446 0%, #082331 55%, #05141c 100%); }
 .world[data-world='dash'] { background: #0c0c0a; }
-/* Jarvis: near-black with a faint cyan bloom and a fine HUD grid */
-.world[data-world='jarvis'] { background: #02070d; }
+/* Jarvis: true black (the orb's own backdrop), a faint cyan-violet haze behind the orb, faint dust */
+.world[data-world='jarvis'] { background: #000; }
 .world[data-world='jarvis']::before {
   background:
-    radial-gradient(60% 50% at 50% 30%, rgba(25, 168, 255, 0.12), transparent 70%),
-    radial-gradient(120% 90% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.7) 100%);
+    radial-gradient(45% 38% at 50% 32%, rgba(79, 212, 238, 0.06), rgba(164, 139, 255, 0.03) 50%, transparent 75%);
 }
 .world[data-world='jarvis']::after {
-  background:
-    repeating-linear-gradient(0deg, rgba(56, 244, 255, 0.035) 0 1px, transparent 1px 48px),
-    repeating-linear-gradient(90deg, rgba(56, 244, 255, 0.03) 0 1px, transparent 1px 48px);
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, rgba(143, 227, 255, 0.35), transparent 60%),
+    radial-gradient(1px 1px at 78% 12%, rgba(164, 139, 255, 0.3), transparent 60%),
+    radial-gradient(1px 1px at 88% 64%, rgba(127, 232, 200, 0.3), transparent 60%),
+    radial-gradient(1px 1px at 22% 82%, rgba(143, 227, 255, 0.25), transparent 60%),
+    radial-gradient(1px 1px at 56% 92%, rgba(164, 139, 255, 0.25), transparent 60%);
 }
 /* Dash: warm night, a soft gold key light top-left, a vignette and fine grain so the gold reads as light */
 .world[data-world='dash']::before {
