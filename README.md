@@ -11,7 +11,7 @@ layout, and it drops into a plain-JS voice panel such as hermes-talk's Talk pane
 |---|---|
 | <a href="https://github.com/kvnloo/lanes-kit/releases/download/v0.2.0/context-board-desktop-talk-1080p60.mp4"><img src="docs/media/context-board-desktop.gif" alt="Context board v2 on desktop"></a> | <a href="https://github.com/kvnloo/lanes-kit/releases/download/v0.2.0/context-board-phone-talk.mp4"><img src="docs/media/context-board-phone.gif" width="260" alt="Context board v2 on a phone"></a> |
 
-Click any preview for the full-quality MP4.
+Click any preview for the full-quality MP4. **[All 14 clips in the gallery →](docs/GALLERY.md)**
 
 | Desktop (dash) | Phone (canvas): before → after |
 |---|---|
