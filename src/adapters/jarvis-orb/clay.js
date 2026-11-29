@@ -34,16 +34,18 @@ const SPEED = 0.3
  *   w/z: radial spring (frequency, damping) · wa/za: angular spring · wob/zw: body wobble · into: retire draw-in
  */
 export const CLAY = Object.freeze({
-  fast: { grow: 0.3, neck: 0.15, e0: 1.5, v0: 7.5, w: 8.5, z: 4.4, wa: 4.6, za: 3.0, wob: 17, zw: 5.0, into: 0.6 },
-  small: { grow: 0.38, neck: 0.21, e0: 1.42, v0: 6.0, w: 7.2, z: 3.9, wa: 3.8, za: 2.6, wob: 15, zw: 4.4, into: 0.7 },
-  large: { grow: 0.48, neck: 0.3, e0: 1.3, v0: 4.6, w: 6.0, z: 3.4, wa: 3.1, za: 2.2, wob: 12, zw: 3.8, into: 0.8 },
-  council: { grow: 0.52, neck: 0.34, e0: 1.26, v0: 4.2, w: 5.6, z: 3.2, wa: 2.9, za: 2.1, wob: 11, zw: 3.6, into: 0.85 },
-  agent: { grow: 0.55, neck: 0.36, e0: 1.24, v0: 4.0, w: 5.4, z: 3.1, wa: 2.8, za: 2.0, wob: 10, zw: 3.4, into: 0.9 }
+  fast: { grow: 0.3, neck: 0.15, e0: 1.5, v0: 7.5, w: 8.5, z: 5.3, wa: 4.6, za: 3.0, wob: 17, zw: 5.0, into: 0.6 },
+  small: { grow: 0.38, neck: 0.21, e0: 1.42, v0: 6.0, w: 7.2, z: 4.5, wa: 3.8, za: 2.6, wob: 15, zw: 4.4, into: 0.7 },
+  large: { grow: 0.42, neck: 0.27, e0: 1.3, v0: 4.6, w: 6.0, z: 3.7, wa: 3.1, za: 2.2, wob: 12, zw: 3.8, into: 0.8 },
+  council: { grow: 0.46, neck: 0.3, e0: 1.26, v0: 4.2, w: 5.6, z: 3.5, wa: 2.9, za: 2.1, wob: 11, zw: 3.6, into: 0.85 },
+  agent: { grow: 0.48, neck: 0.32, e0: 1.24, v0: 4.0, w: 5.4, z: 3.4, wa: 2.8, za: 2.0, wob: 10, zw: 3.4, into: 0.9 }
 })
 const clayOf = role => CLAY[role] ?? CLAY.small
 
 /** Births of lanes that spin up close together sit on successive pulses at least this far apart (s). */
 export const PULSE_GAP = 0.42
+/** ...and their snaps (the releases the eye counts) at least this far apart, whatever each lane's neck time (s). */
+export const SNAP_GAP = 0.3
 /** How far ahead of the spin-up the birth may wait for the surface to peak (s). */
 export const PULSE_WIN = 0.4
 /** The birth direction is searched this far either side of the lane's orbit entry angle (rad). */
@@ -58,13 +60,17 @@ const RH_SNAP = 0.78
 /** Stretch of the head along the neck at the snap (the clay's pull). */
 const NECK_E = 1.15
 /** Post-snap: stub snap-back time constant, recoil (dent) amplitude and the ripple. */
-const STUB_TAU = 0.055
-const DENT = 0.05
+const STUB_TAU = 0.045
+const DENT = 0.065
+/** A retiring sub-orb's tendril: the stub played backwards, reaching out from the body over this long before the touch (s). */
+const REACH = 0.17
+/** The draw-in's easing power: the sub-orb's radial (and the ring that follows it, see retireTrack) goes as x^DRAW. */
+export const DRAW = 2.4
 const RIPPLE = 0.028
 /** How long after the snap (or the touch) the main orb still carries a slot's recoil / ripple (s). */
 export const AFTER = 0.95
 /** The retire's merge: the birth lobe played backwards over this share of its own length. */
-const MERGE_K = 0.85
+const MERGE_K = 0.72
 /** How far (rad) a newborn swings round in the orbit's direction as it is pulled out. */
 const CURL = 0.45
 /** The most lobes the shader takes at once. */
@@ -148,10 +154,14 @@ export function birthPlans(lanes) {
   const order = lanes.map((l, i) => i).filter(i => lanes[i].since != null).sort((a, b) => lanes[a].since - lanes[b].since || a - b)
   const out = lanes.map(() => null)
   let prev = -Infinity
+  let prevSnap = -Infinity
   for (const i of order) {
-    const lo = Math.max(lanes[i].since, prev + PULSE_GAP)
+    // successive pulses, and never two releases within SNAP_GAP of each other (a short neck behind a long one would
+    // otherwise snap almost together with it)
+    const lo = Math.max(lanes[i].since, prev + PULSE_GAP, prevSnap + SNAP_GAP - snapAfter(lanes[i].role))
     out[i] = birthPick(lo, lanes[i].entry)
     prev = out[i].tb
+    prevSnap = out[i].tb + snapAfter(lanes[i].role)
   }
   return out
 }
@@ -177,10 +187,12 @@ export function lobeAt(tau, c, rb, rhS, Dsnap) {
   if (tau < G + N) {
     const g = clamp01(tau / G)
     const nn = clamp01((tau - G) / N)
-    const out = 2.0 * rhS * easeInOut(g) // how far the tip has come out of the surface by the end of the bulge
+    // how far the tip has come out of the surface by the end of the bulge. The ease keeps a little speed at its end
+    // (and the neck phase starts with some), so the tip never parks between bulge and neck.
+    const out = 2.0 * rhS * (0.6 * easeInOut(g) + 0.4 * g)
     const rh = rhS * (0.7 + 0.3 * g)
     const e = 1 + (NECK_E - 1) * easeIn(nn)
-    const D = nn > 0 ? rb + rhS + (Dsnap - rb - rhS) * easeIn(nn) : rb + out - rh
+    const D = nn > 0 ? rb + rhS + (Dsnap - rb - rhS) * (0.35 * nn + 0.65 * easeIn(nn)) : rb + out - rh
     const rn = rh * (0.95 - 0.8 * Math.pow(nn, 1.6))
     return { snapped: false, D, rh, rn, e, Ab: out, kN: smooth(0.45, 1.0, g), cap: CAP * (0.82 + 0.18 * g) }
   }
@@ -233,18 +245,28 @@ export function clayPose(q, ctx) {
     const Ds = dsnapOf(rb, rhS, ctx.clear)
     if (ra < Tin) {
       const x = ra / Tin
-      const rho = q.ring + (Ds - q.ring) * easeIn(x)
+      const rho = q.ring + (Ds - q.ring) * Math.pow(x, DRAW)
       const a = lap + curlIn(x)
       const r = q.rFinal + (rhS - q.rFinal) * smooth(0.3, 1, x)
       const e = 1 + (NECK_E - 1) * smooth(0.4, 1, x) + 0.12 * Math.sin(Math.PI * x)
       const hand = smooth(Tin - 0.3, Tin, ra)
       // velocity: inward (accelerating) and along the orbit
-      const vr = ((Ds - q.ring) * 3 * x * x) / Tin
+      const vr = ((Ds - q.ring) * DRAW * Math.pow(x, DRAW - 1)) / Tin
       const vx = Math.cos(a) * vr - Math.sin(a) * q.omega * rho
       const vy = Math.sin(a) * vr + Math.cos(a) * q.omega * rho
       const vl = Math.hypot(vx, vy) || 1
       const px = rho * Math.cos(a), py = rho * Math.sin(a)
-      return { lobe: null, sub: { visible: true, x: px, y: py, r, e, axis: [vx / vl, vy / vl], hand, motes: [], wakeK: 1 - smooth(0, 0.5, x), field: { c: [px, py, 0], rot: { rotX: ctx.rotX, rotY: ctx.rotY }, scale: ctx.scale, rh: r } } }
+      // the body reaches for it: the stub of a birth played backwards (a tendril growing out toward the sub-orb),
+      // so the neck is already there when they touch, not a frame later
+      let reach = null
+      if (Tin - ra < REACH) {
+        const rbR = bodyAt(d, t, ctx.scale, ctx.disp)
+        // it points where the sub-orb is now and swings onto the touch direction as they meet (no jump at the hand-over)
+        const dReach = dirOf(aTouch + wrap(a - aTouch) * clamp01((Tin - ra) / REACH))
+        const S0 = stubAt(Tin - ra, rbR, Ds, rhS)
+        reach = S0.L ? { ...lobeUniform(dReach, S0.L, ctx, null), m: S0.m } : null
+      }
+      return { lobe: reach, sub: { visible: true, x: px, y: py, r, e, axis: [vx / vl, vy / vl], hand, motes: [], wakeK: 1 - smooth(0, 0.5, x), field: { c: [px, py, 0], rot: { rotX: ctx.rotX, rotY: ctx.rotY }, scale: ctx.scale, rh: r } } }
     }
     const after = ra - Tin
     const M = MERGE_K * S
@@ -291,7 +313,9 @@ export function clayPose(q, ctx) {
   const axis = vl > 1e-9 ? [(qx - px) / vl, (qy - py) / vl] : [d[0], d[1]]
   // clay body: the neck's stretch, a quick extra pull at the snap, then a damped wobble through a squash; it rounds
   // up to its settled size on a spring
-  const e = 1 + (c.e0 - 1) * Math.exp(-c.zw * after) * Math.cos(c.wob * after) + (NECK_E - c.e0) * Math.exp(-after / 0.02)
+  // (the squash half-cycles are damped to 70%: the first one swung the long axis across the path like a flip)
+  const wobC = Math.cos(c.wob * after)
+  const e = 1 + (c.e0 - 1) * Math.exp(-c.zw * after) * (wobC < 0 ? 0.7 * wobC : wobC) + (NECK_E - c.e0) * Math.exp(-after / 0.02)
   const r = rhS + (q.rFinal - rhS) * springTo(after, c.w * 0.9, c.z, 0)
   const hand = 1 - smooth(0, 0.7, after)
   let lobe = null
@@ -299,13 +323,7 @@ export function clayPose(q, ctx) {
     // the stub: what is left of the neck springs back into the body as a thin tendril with a small blob on its end,
     // sinking in (and blending away) within ~5 frames, then the body dents and wobbles
     const rb = bodyAt(d, t, ctx.scale, ctx.disp)
-    const rnS = rhS * 0.15
-    const tip = Math.max(rnS * 1.8, rhS * 0.32)
-    const junction = Ds - rhS * NECK_E * 0.6
-    const E = Math.exp(-after / STUB_TAU)
-    const Dst = rb + (junction - rb) * E - tip * 1.4 * (1 - E)
-    const m = clamp01((Dst + tip - rb) / tip)
-    const L = m > 0 ? { snapped: false, D: Dst, rh: tip, rn: rnS, e: 1, Ab: Math.max(0, Dst + tip - rb), kN: 1, cap: CAP } : null
+    const { L, m } = stubAt(after, rb, Ds, rhS)
     const U = lobeUniform(d, L, ctx, {
       dentA: -DENT * Math.exp(-c.zw * 0.9 * after) * Math.sin(c.wob * 0.8 * after + 0.6) * smooth(0, 0.03, after),
       rippleA: RIPPLE * Math.exp(-2.4 * after),
@@ -321,6 +339,36 @@ export function clayPose(q, ctx) {
       motes: motesAt(d, rbS, Ds, rhS, after, q.seed)
     }
   }
+}
+
+/**
+ * The tendril a snapped neck leaves on the body (a thin neck with a small bead on its end), `after` seconds after the
+ * snap: out at the junction at 0, sinking back into the body within ~5 frames. A retire plays it in reverse before the
+ * touch. `m` is how much of it is still out of the body (0..1).
+ */
+function stubAt(after, rb, Ds, rhS) {
+  const rnS = rhS * 0.15
+  const tip = Math.max(rnS * 1.8, rhS * 0.32)
+  const junction = Ds - rhS * NECK_E * 0.6
+  const E = Math.exp(-after / STUB_TAU)
+  const Dst = rb + (junction - rb) * E - tip * 1.4 * (1 - E)
+  const m = clamp01((Dst + tip - rb) / tip)
+  const L = m > 0 ? { snapped: false, D: Dst, rh: tip, rn: rnS, e: 1, Ab: Math.max(0, Dst + tip - rb), kN: 1, cap: CAP } : null
+  return { L, m }
+}
+
+/**
+ * The dotted track a retiring lane leaves behind follows its sub-orb in (the sub-orb's radial goes as x^DRAW over the
+ * role's `into` seconds, so the ring does too, easing to where the neck is reached and fading out as it touches), not
+ * the layout's own shrink, which would run ahead of it.
+ * @param {string} role @param {number} age seconds since the retire
+ * @param {number} ring the lane's ring (user units) @param {number} clear the innermost ring (user units)
+ * @returns {{k:number, a:number}} the ring's radius as a share of `ring`, and its opacity share
+ */
+export function retireTrack(role, age, ring, clear) {
+  const x = clamp01(age / clayOf(role).into)
+  const touch = Math.min(1, (0.9 * clear) / Math.max(ring, 1e-6))
+  return { k: 1 - Math.pow(x, DRAW) * (1 - touch), a: 1 - smooth(0.7, 1, x) }
 }
 
 /** A few motes shed where the neck snapped (or touched): closed form, seeded by the lane. */

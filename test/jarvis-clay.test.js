@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 
 import { ORBIT_R, orbAdapters, renderLaneOrbit } from '../src/index.js'
 import { SUB, drawnOf, restBound } from '../src/adapters/jarvis-orb/mood.js'
-import { CLAY, PULSE_GAP, PULSE_WIN, SEARCH, birthPick, birthPlans, mainVertex, projectedRadius, snapAfter, sphereDirs, surfaceNoise } from '../src/adapters/jarvis-orb/clay.js'
+import { CLAY, PULSE_GAP, PULSE_WIN, SEARCH, SNAP_GAP, birthPick, birthPlans, lobeAt, mainVertex, projectedRadius, retireTrack, snapAfter, sphereDirs, surfaceNoise } from '../src/adapters/jarvis-orb/clay.js'
 import { createJarvisAdapter } from '../src/adapters/jarvis-orb/adapter.js'
 import { SCENARIOS } from '../demo/scenarios.js'
 
@@ -205,6 +205,62 @@ test('retire is the birth backwards: drawn in, touches at the neck, hidden only 
   }
   assert.ok(gone != null && gone > 2 + CLAY.small.into - 0.02)
   assert.equal(spyFrame(view, 4.2).lobes.length, 0, 'smoothed out')
+})
+
+test('polish pass 2: a retiring sub-orb is met by a reaching tendril (no neck popping into being at the touch), and its dotted ring follows it in', () => {
+  const view = { call: { state: 'answered', prev: 'thinking', at: 0.2 }, lanes: [{ id: 's1', role: 'small', state: 'retired', since: null, stateAt: 2, prevState: 'answered', retiredAt: 2 }], fx: [], epoch: 0 }
+  const into = CLAY.small.into
+  // the tendril grows over the last frames before the hand-over, smaller and smaller further out, never a sudden neck
+  const reach = []
+  for (let f = 0; f <= Math.ceil(into * 60) + 2; f++) {
+    const t = 2 + f / 60
+    const g = spyFrame(view, t)
+    reach.push({ t, visible: g.subs[0].s > 0, m: g.lobes[0]?.m ?? 0, Ab: g.lobes[0]?.Ab ?? 0 })
+  }
+  const lastFree = reach.filter(r => r.visible).at(-1)
+  assert.ok(reach.filter(r => r.visible && r.m > 0).length >= 6, 'at least 6 frames of tendril while the sub-orb is still free')
+  assert.ok(lastFree.m > 0 && lastFree.Ab > 0, 'the tendril is already out on the last free frame')
+  const reachAb = reach.filter(r => r.visible && r.m > 0).map(r => r.Ab)
+  for (let i = 1; i < reachAb.length; i++) assert.ok(reachAb[i] >= reachAb[i - 1] - 1e-9, 'the tendril only grows toward the touch')
+  // the hand-over: the lobe's head is where the sub-orb was (the previous frame's sub-orb edge meets the tendril tip)
+  const handOver = reach.find((r, i) => i > 0 && !r.visible && reach[i - 1].visible)
+  assert.ok(handOver, 'hands over to the lobe')
+  // the ring: the retire track follows the sub-orb in, ends faded, and is the full ring at the start
+  const rt = (age, role = 'small') => retireTrack(role, age, ORBIT_R[role], Math.min(...Object.values(ORBIT_R)))
+  assert.deepEqual(rt(0), { k: 1, a: 1 })
+  let pk = 1
+  for (let a = 0; a <= into; a += 0.02) { const { k } = rt(a); assert.ok(k <= pk + 1e-12, 'only shrinks'); pk = k }
+  assert.ok(rt(into).a < 1e-9 && rt(into).k < 0.9)
+  const ring = age => /data-ring="small"[^>]*\br="([\d.]+)"/.exec(renderLaneOrbit(view, 2 + age, { theme: 'jarvis' }))
+  assert.equal(ring(0.0)?.[1] ? Number(ring(0.0)[1]) : null, ORBIT_R.small, 'full ring at the retire')
+  assert.ok(Number(ring(0.3)?.[1] ?? 0) > ORBIT_R.small * 0.9, 'still near its ring while the sub-orb has barely started in (the layout shrink ran ahead of it)')
+  // other orb families keep the layout's own shrink
+  const talk = a => /data-ring="small"[^>]*\br="([\d.]+)"/.exec(renderLaneOrbit(view, 2 + a, { theme: 'talk' }))
+  assert.ok(Number(talk(0.3)?.[1] ?? 0) < ORBIT_R.small * 0.9, 'other themes: unchanged')
+})
+
+test('polish pass 2: releases are spaced (>= SNAP_GAP) whatever each neck time, and the tip never parks or backs up between bulge and neck', () => {
+  const lanes = [{ since: 1.0, entry: 0.2, role: 'fast' }, { since: 1.1, entry: 2.0, role: 'small' }, { since: 1.2, entry: -2.5, role: 'large' }, { since: 1.3, entry: 1.1, role: 'fast' }]
+  const p = birthPlans(lanes)
+  const snaps = p.map((b, i) => b.tb + snapAfter(lanes[i].role))
+  for (let i = 1; i < snaps.length; i++) assert.ok(snaps[i] - snaps[i - 1] >= SNAP_GAP - 1e-9, `release ${i} is ${(snaps[i] - snaps[i - 1]).toFixed(3)} s after the one before`)
+  // a short neck behind a long one is the case that bunched releases: still spaced
+  const late = birthPlans([{ since: 1.0, entry: 0, role: 'large' }, { since: 1.05, entry: 1, role: 'fast' }])
+  assert.ok(late[1].tb + snapAfter('fast') - (late[0].tb + snapAfter('large')) >= SNAP_GAP - 1e-9)
+  // the tip of a lobe (head centre + radius) moves forward every frame from the first bulge to the snap
+  for (const role of ['fast', 'small', 'large']) {
+    const c = CLAY[role]
+    const S = snapAfter(role)
+    let prev = null
+    let slowest = Infinity
+    for (let tau = 0.05; tau < S; tau += 1 / 60) {
+      const L = lobeAt(tau, c, 0.8, 0.12, 0.8 + 0.12 * 2.2)
+      const tip = L.D + L.rh * L.e
+      if (prev != null) { assert.ok(tip > prev, `${role}: the tip moves on at tau=${tau.toFixed(3)}`); if (tau > c.grow * 0.5) slowest = Math.min(slowest, tip - prev) }
+      prev = tip
+    }
+    assert.ok(slowest > 0.0006, `${role}: never parks (slowest ${slowest.toFixed(4)} per frame)`)
+  }
 })
 
 test('reduced motion: no lobes, sub-orbs simply fade in at their seats', () => {

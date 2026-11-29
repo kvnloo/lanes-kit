@@ -1551,25 +1551,28 @@ var R0 = 0.75;
 var FREQ = 1.8;
 var SPEED = 0.3;
 var CLAY = Object.freeze({
-  fast: { grow: 0.3, neck: 0.15, e0: 1.5, v0: 7.5, w: 8.5, z: 4.4, wa: 4.6, za: 3, wob: 17, zw: 5, into: 0.6 },
-  small: { grow: 0.38, neck: 0.21, e0: 1.42, v0: 6, w: 7.2, z: 3.9, wa: 3.8, za: 2.6, wob: 15, zw: 4.4, into: 0.7 },
-  large: { grow: 0.48, neck: 0.3, e0: 1.3, v0: 4.6, w: 6, z: 3.4, wa: 3.1, za: 2.2, wob: 12, zw: 3.8, into: 0.8 },
-  council: { grow: 0.52, neck: 0.34, e0: 1.26, v0: 4.2, w: 5.6, z: 3.2, wa: 2.9, za: 2.1, wob: 11, zw: 3.6, into: 0.85 },
-  agent: { grow: 0.55, neck: 0.36, e0: 1.24, v0: 4, w: 5.4, z: 3.1, wa: 2.8, za: 2, wob: 10, zw: 3.4, into: 0.9 }
+  fast: { grow: 0.3, neck: 0.15, e0: 1.5, v0: 7.5, w: 8.5, z: 5.3, wa: 4.6, za: 3, wob: 17, zw: 5, into: 0.6 },
+  small: { grow: 0.38, neck: 0.21, e0: 1.42, v0: 6, w: 7.2, z: 4.5, wa: 3.8, za: 2.6, wob: 15, zw: 4.4, into: 0.7 },
+  large: { grow: 0.42, neck: 0.27, e0: 1.3, v0: 4.6, w: 6, z: 3.7, wa: 3.1, za: 2.2, wob: 12, zw: 3.8, into: 0.8 },
+  council: { grow: 0.46, neck: 0.3, e0: 1.26, v0: 4.2, w: 5.6, z: 3.5, wa: 2.9, za: 2.1, wob: 11, zw: 3.6, into: 0.85 },
+  agent: { grow: 0.48, neck: 0.32, e0: 1.24, v0: 4, w: 5.4, z: 3.4, wa: 2.8, za: 2, wob: 10, zw: 3.4, into: 0.9 }
 });
 var clayOf = (role) => CLAY[role] ?? CLAY.small;
 var PULSE_GAP = 0.42;
+var SNAP_GAP = 0.3;
 var PULSE_WIN = 0.4;
 var SEARCH = 70 * Math.PI / 180;
 var CAP = 0.55;
 var HEAD_NOISE = 0.45;
 var RH_SNAP = 0.78;
 var NECK_E = 1.15;
-var STUB_TAU = 0.055;
-var DENT = 0.05;
+var STUB_TAU = 0.045;
+var DENT = 0.065;
+var REACH = 0.17;
+var DRAW = 2.4;
 var RIPPLE = 0.028;
 var AFTER = 0.95;
-var MERGE_K = 0.85;
+var MERGE_K = 0.72;
 var CURL = 0.45;
 var MAX_LOBES = 6;
 var clamp012 = (x) => x < 0 ? 0 : x > 1 ? 1 : x;
@@ -1627,10 +1630,12 @@ function birthPlans(lanes2) {
   const order = lanes2.map((l, i) => i).filter((i) => lanes2[i].since != null).sort((a, b) => lanes2[a].since - lanes2[b].since || a - b);
   const out = lanes2.map(() => null);
   let prev = -Infinity;
+  let prevSnap = -Infinity;
   for (const i of order) {
-    const lo = Math.max(lanes2[i].since, prev + PULSE_GAP);
+    const lo = Math.max(lanes2[i].since, prev + PULSE_GAP, prevSnap + SNAP_GAP - snapAfter(lanes2[i].role));
     out[i] = birthPick(lo, lanes2[i].entry);
     prev = out[i].tb;
+    prevSnap = out[i].tb + snapAfter(lanes2[i].role);
   }
   return out;
 }
@@ -1646,15 +1651,16 @@ function lobeAt(tau, c, rb, rhS, Dsnap) {
   if (tau < G2 + N) {
     const g = clamp012(tau / G2);
     const nn = clamp012((tau - G2) / N);
-    const out = 2 * rhS * easeInOut(g);
+    const out = 2 * rhS * (0.6 * easeInOut(g) + 0.4 * g);
     const rh = rhS * (0.7 + 0.3 * g);
     const e = 1 + (NECK_E - 1) * easeIn(nn);
-    const D = nn > 0 ? rb + rhS + (Dsnap - rb - rhS) * easeIn(nn) : rb + out - rh;
+    const D = nn > 0 ? rb + rhS + (Dsnap - rb - rhS) * (0.35 * nn + 0.65 * easeIn(nn)) : rb + out - rh;
     const rn = rh * (0.95 - 0.8 * Math.pow(nn, 1.6));
     return { snapped: false, D, rh, rn, e, Ab: out, kN: smooth(0.45, 1, g), cap: CAP * (0.82 + 0.18 * g) };
   }
   return { snapped: true };
 }
+var snapAfter = (role) => clayOf(role).grow + clayOf(role).neck;
 function dsnapOf(rb, rhS, clear) {
   const tipMax = clear - 0.035;
   return Math.max(rb + rhS * 1.5, Math.min(rb + rhS * 2.6, tipMax - rhS * NECK_E));
@@ -1679,17 +1685,24 @@ function clayPose(q, ctx) {
     const Ds2 = dsnapOf(rb, rhS, ctx.clear);
     if (ra < Tin) {
       const x = ra / Tin;
-      const rho = q.ring + (Ds2 - q.ring) * easeIn(x);
+      const rho = q.ring + (Ds2 - q.ring) * Math.pow(x, DRAW);
       const a = lap + curlIn(x);
       const r2 = q.rFinal + (rhS - q.rFinal) * smooth(0.3, 1, x);
       const e2 = 1 + (NECK_E - 1) * smooth(0.4, 1, x) + 0.12 * Math.sin(Math.PI * x);
       const hand2 = smooth(Tin - 0.3, Tin, ra);
-      const vr = (Ds2 - q.ring) * 3 * x * x / Tin;
+      const vr = (Ds2 - q.ring) * DRAW * Math.pow(x, DRAW - 1) / Tin;
       const vx = Math.cos(a) * vr - Math.sin(a) * q.omega * rho;
       const vy = Math.sin(a) * vr + Math.cos(a) * q.omega * rho;
       const vl2 = Math.hypot(vx, vy) || 1;
       const px2 = rho * Math.cos(a), py2 = rho * Math.sin(a);
-      return { lobe: null, sub: { visible: true, x: px2, y: py2, r: r2, e: e2, axis: [vx / vl2, vy / vl2], hand: hand2, motes: [], wakeK: 1 - smooth(0, 0.5, x), field: { c: [px2, py2, 0], rot: { rotX: ctx.rotX, rotY: ctx.rotY }, scale: ctx.scale, rh: r2 } } };
+      let reach = null;
+      if (Tin - ra < REACH) {
+        const rbR = bodyAt(d2, t, ctx.scale, ctx.disp);
+        const dReach = dirOf(aTouch + wrap(a - aTouch) * clamp012((Tin - ra) / REACH));
+        const S0 = stubAt(Tin - ra, rbR, Ds2, rhS);
+        reach = S0.L ? { ...lobeUniform(dReach, S0.L, ctx, null), m: S0.m } : null;
+      }
+      return { lobe: reach, sub: { visible: true, x: px2, y: py2, r: r2, e: e2, axis: [vx / vl2, vy / vl2], hand: hand2, motes: [], wakeK: 1 - smooth(0, 0.5, x), field: { c: [px2, py2, 0], rot: { rotX: ctx.rotX, rotY: ctx.rotY }, scale: ctx.scale, rh: r2 } } };
     }
     const after2 = ra - Tin;
     const M = MERGE_K * S;
@@ -1727,19 +1740,14 @@ function clayPose(q, ctx) {
   const [qx, qy] = path(after + 1e-3);
   const vl = Math.hypot(qx - px, qy - py);
   const axis = vl > 1e-9 ? [(qx - px) / vl, (qy - py) / vl] : [d[0], d[1]];
-  const e = 1 + (c.e0 - 1) * Math.exp(-c.zw * after) * Math.cos(c.wob * after) + (NECK_E - c.e0) * Math.exp(-after / 0.02);
+  const wobC = Math.cos(c.wob * after);
+  const e = 1 + (c.e0 - 1) * Math.exp(-c.zw * after) * (wobC < 0 ? 0.7 * wobC : wobC) + (NECK_E - c.e0) * Math.exp(-after / 0.02);
   const r = rhS + (q.rFinal - rhS) * springTo(after, c.w * 0.9, c.z, 0);
   const hand = 1 - smooth(0, 0.7, after);
   let lobe = null;
   if (after < AFTER) {
     const rb = bodyAt(d, t, ctx.scale, ctx.disp);
-    const rnS = rhS * 0.15;
-    const tip = Math.max(rnS * 1.8, rhS * 0.32);
-    const junction = Ds - rhS * NECK_E * 0.6;
-    const E = Math.exp(-after / STUB_TAU);
-    const Dst = rb + (junction - rb) * E - tip * 1.4 * (1 - E);
-    const m = clamp012((Dst + tip - rb) / tip);
-    const L = m > 0 ? { snapped: false, D: Dst, rh: tip, rn: rnS, e: 1, Ab: Math.max(0, Dst + tip - rb), kN: 1, cap: CAP } : null;
+    const { L, m } = stubAt(after, rb, Ds, rhS);
     const U = lobeUniform(d, L, ctx, {
       dentA: -DENT * Math.exp(-c.zw * 0.9 * after) * Math.sin(c.wob * 0.8 * after + 0.6) * smooth(0, 0.03, after),
       rippleA: RIPPLE * Math.exp(-2.4 * after),
@@ -1762,6 +1770,21 @@ function clayPose(q, ctx) {
       motes: motesAt(d, rbS, Ds, rhS, after, q.seed)
     }
   };
+}
+function stubAt(after, rb, Ds, rhS) {
+  const rnS = rhS * 0.15;
+  const tip = Math.max(rnS * 1.8, rhS * 0.32);
+  const junction = Ds - rhS * NECK_E * 0.6;
+  const E = Math.exp(-after / STUB_TAU);
+  const Dst = rb + (junction - rb) * E - tip * 1.4 * (1 - E);
+  const m = clamp012((Dst + tip - rb) / tip);
+  const L = m > 0 ? { snapped: false, D: Dst, rh: tip, rn: rnS, e: 1, Ab: Math.max(0, Dst + tip - rb), kN: 1, cap: CAP } : null;
+  return { L, m };
+}
+function retireTrack(role, age, ring, clear) {
+  const x = clamp012(age / clayOf(role).into);
+  const touch = Math.min(1, 0.9 * clear / Math.max(ring, 1e-6));
+  return { k: 1 - Math.pow(x, DRAW) * (1 - touch), a: 1 - smooth(0.7, 1, x) };
 }
 function motesAt(d, rb, Ds, rhS, after, seed) {
   if (after < 0 || after > 1.2) return [];
@@ -2003,6 +2026,8 @@ function createJarvisAdapter({ name = "jarvis-orb", frame = null } = {}) {
     pad: (size) => size * (SPREAD - 1) * 0.5,
     /** Inside a LaneOrbit the lanes are drawn by marks() as the original's sub-orbs (see orbit.js). */
     drawsPlanets: true,
+    /** The dotted track of a retiring lane follows its sub-orb in (orbit.js asks; see clay.js retireTrack). */
+    retireTrack,
     clearCache: () => memo2.clear(),
     /**
      * @param {string} state call state
@@ -2830,13 +2855,15 @@ function planetHit(lane, s, th, tug) {
   const title = `<title>${esc(lane.role.toUpperCase())} \xB7 ${esc(lane.label ?? lane.id)} \xB7 ${esc(lane.state ?? "idle")}</title>`;
   return `<g class="lk-planet" data-lane="${esc(lane.id)}" data-state="${esc(s.parked ? "failed" : lane.away ? "away" : lane.state ?? "idle")}" data-planet="sub-orb">${title}<circle cx="${n(x)}" cy="${n(y)}" r="${n(PLANET + 2)}" fill="${th.bg}" fill-opacity="0"/></g>`;
 }
-function tracks(lanes2, layout, th) {
+function tracks(lanes2, layout, th, follow) {
   const roles = [...new Set(lanes2.map((l) => l.role))];
   return roles.map((role) => {
-    const split = Math.max(...layout.filter((p) => p.role === role).map((p) => Math.min(1, p.split)));
-    if (split <= 3e-3) return "";
+    const shares = layout.map((p, i) => ({ p, i })).filter(({ p }) => p.role === role).map(({ p, i }) => follow?.(i, p) ?? { k: Math.min(1, p.split), a: Math.min(1, p.split) });
+    const k = Math.max(...shares.map((s) => s.k));
+    const a = Math.max(...shares.map((s) => s.a));
+    if (k <= 3e-3 || a <= 3e-3) return "";
     const dash2 = th.trackDash ? ` stroke-dasharray="${th.trackDash}" stroke-linecap="round"` : "";
-    return `<circle class="lk-track" data-ring="${role}" cx="${C}" cy="${C}" r="${n(orbitRadius(role) * split)}" fill="none" stroke="${roleTint(th, role)}" stroke-width="${th.trackDash ? 1.1 : 0.7}"${dash2} stroke-opacity="${n2(th.track * split)}"/>`;
+    return `<circle class="lk-track" data-ring="${role}" cx="${C}" cy="${C}" r="${n(orbitRadius(role) * k)}" fill="none" stroke="${roleTint(th, role)}" stroke-width="${th.trackDash ? 1.1 : 0.7}"${dash2} stroke-opacity="${n2(th.track * a)}"/>`;
   }).join("");
 }
 function toSlate(p0) {
@@ -3141,6 +3168,9 @@ function renderLaneOrbit(view, t, o = {}) {
   const state = call.state ?? "idle";
   const subOrbs = Boolean(orbAdapter(o.orb, th).drawsPlanets);
   const lo = subOrbs ? { ...o, subOrbs } : o;
+  const retireTrack2 = subOrbs && !o.reduce ? orbAdapter(o.orb, th).retireTrack : null;
+  const clearR = Math.min(...Object.values(ORBIT_R));
+  const followRetire = retireTrack2 ? (i, p) => lanes2[i].retiredAt != null && ot >= lanes2[i].retiredAt ? retireTrack2(p.role, ot - lanes2[i].retiredAt, orbitRadius(p.role), clearR) : null : null;
   const fx = fxMarks(view ?? {}, lanes2, layoutAt, t, th, lo);
   const seated = councilOpen(view ?? {}, t, o);
   const seat = (l, i) => l.role === "council" && seated > 0 ? { ...layout[i], split: layout[i].split * (1 - seated) } : layout[i];
@@ -3148,7 +3178,7 @@ function renderLaneOrbit(view, t, o = {}) {
   const planetData = subOrbs ? lanes2.map((l, i) => planetInfo(view ?? {}, l, seat(l, i), lanes2, ot, th, o, t, fx.tug.get(l.id), i, layout[i].split)) : void 0;
   const vh = o.compact ? VIEW : VIEW_H;
   const h = Math.round(size * vh / VIEW);
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes2.length} lane${lanes2.length === 1 ? "" : "s"}">` + frameMarks(view ?? {}, t, th, o, fx.landed) + tracks(lanes2, layout, th) + (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : "") + voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at, fx: view?.fx, lanes: lanes2, ...subOrbs ? { planets: planetData, extent: VIEW, clear: Math.min(...Object.values(ORBIT_R)) } : {} }) + councilMarks(view ?? {}, t, th, o) + fx.under + planets + fx.over + "</svg>";
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes2.length} lane${lanes2.length === 1 ? "" : "s"}">` + frameMarks(view ?? {}, t, th, o, fx.landed) + tracks(lanes2, layout, th, followRetire) + (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : "") + voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at, fx: view?.fx, lanes: lanes2, ...subOrbs ? { planets: planetData, extent: VIEW, clear: Math.min(...Object.values(ORBIT_R)) } : {} }) + councilMarks(view ?? {}, t, th, o) + fx.under + planets + fx.over + "</svg>";
 }
 
 // src/rail.js
