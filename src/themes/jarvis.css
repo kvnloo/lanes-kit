@@ -1,0 +1,28 @@
+/* lanes-kit theme: jarvis. Tokens and structure for .lk-root[data-lk-theme='jarvis']. Load after lanes-kit.base.css. */
+.lk-root[data-lk-theme='jarvis'] {
+  --lk-font: 'Rajdhani', 'Avenir Next', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --lk-display: 'Rajdhani', 'Avenir Next Condensed', ui-sans-serif, system-ui, sans-serif;
+  --lk-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+  --lk-bg: #02070d; --lk-panel: rgba(56, 244, 255, 0.035); --lk-fg: #e4fbff; --lk-muted: #86b0bd;
+  --lk-border: rgba(56, 244, 255, 0.2); --lk-faint: #0e2a36; --lk-accent: #38f4ff; --lk-cyan: #38f4ff;
+  --lk-ok: #7fffee; --lk-warn: #ffcf6e; --lk-bad: #ff5d6c; --lk-info: #19a8ff; --lk-lock: #a99bff;
+  --lk-radius: 6px;
+  background:
+    radial-gradient(70% 55% at 50% 38%, rgba(25, 168, 255, 0.10) 0%, transparent 70%),
+    #02070d;
+}
+.lk-root[data-lk-theme='jarvis'] { --lk-solid: #07161e; }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='jarvis'] .lk-top .lk-call-state { letter-spacing: 0.1em; }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='jarvis'] .lk-chip { border-color: rgba(56, 244, 255, 0.24); border-radius: 4px; box-shadow: inset 0 0 10px rgba(56, 244, 255, 0.06); font-family: var(--lk-display); font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='jarvis'] .lk-chip-flash { box-shadow: 0 0 calc(var(--lk-flash) * 12px) color-mix(in srgb, var(--lk-tone) calc(var(--lk-flash) * 80%), transparent); }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='jarvis'] .lk-cap-lead { font-weight: 600; letter-spacing: 0.01em; }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='jarvis'] .lk-know-item { border-radius: 4px; border-color: rgba(56, 244, 255, 0.18); box-shadow: none; }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='jarvis'] .lk-sheet { border-top: 1px solid rgba(56, 244, 255, 0.5); box-shadow: 0 -2px 22px rgba(56, 244, 255, 0.14); }
+/* jarvis: a HUD. Hairline cyan rules, a lit left edge on each entry, mono readouts, condensed display type */
+.lk-root[data-lk-theme='jarvis'] .lk-entry { border-color: rgba(56, 244, 255, 0.16); box-shadow: -2px 0 12px -5px var(--lk-c), 0 0 0 1px rgba(56, 244, 255, 0.05); }
+.lk-root[data-lk-theme='jarvis'] .lk-pill { font-family: var(--lk-mono); letter-spacing: 0.03em; box-shadow: inset 0 0 6px color-mix(in srgb, var(--lk-tone) 22%, transparent); }
+.lk-root[data-lk-theme='jarvis'] .lk-role, .lk-root[data-lk-theme='jarvis'] .lk-micro { font-family: var(--lk-mono); letter-spacing: 0.08em; text-shadow: 0 0 8px color-mix(in srgb, currentColor 55%, transparent); }
+.lk-root[data-lk-theme='jarvis'] .lk-model { font-size: 17px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.lk-root[data-lk-theme='jarvis'] .lk-call-state { font-size: 19px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.14em; color: var(--lk-cyan); text-shadow: 0 0 12px rgba(56, 244, 255, 0.55); }
+.lk-root[data-lk-theme='jarvis'] .lk-head { border-bottom: 1px solid rgba(56, 244, 255, 0.34); box-shadow: 0 1px 10px -4px var(--lk-cyan); }
+.lk-root.lk-panel[data-lk-theme='jarvis'] { border: 1px solid rgba(56, 244, 255, 0.28); box-shadow: inset 0 0 60px rgba(25, 168, 255, 0.07); }
