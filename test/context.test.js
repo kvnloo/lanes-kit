@@ -299,7 +299,8 @@ test('board v2 wide: rail is state-only, the voice panel is closed by default an
   const rail = panelParts(scenario.viewAt(34.2), 34.2, { theme: 'talk', board: 'v2' }).rail
   assert.doesNotMatch(rail, /lk-words/, 'no answer quotes in the v2 rail')
   assert.doesNotMatch(rail, /Replaced by/, "the previous topic's notes clear")
-  assert.match(panelParts(scenario.viewAt(26.4), 26.4, { theme: 'talk', board: 'v2' }).rail, /WHAT THE VOICE SEES/)
+  assert.match(panelParts(scenario.viewAt(26.4), 26.4, { theme: 'talk', board: 'v2' }).feed, /WHAT THE VOICE SEES/, 'the voice panel sits under the board (right column)')
+  assert.doesNotMatch(panelParts(scenario.viewAt(26.4), 26.4, { theme: 'talk', board: 'v2' }).rail, /WHAT THE VOICE SEES/)
   assert.match(panelParts(scenario.viewAt(26.4), 26.4, { theme: 'talk', board: 'v1' }).rail, /lk-words/, 'v1 keeps its quotes')
 })
 
