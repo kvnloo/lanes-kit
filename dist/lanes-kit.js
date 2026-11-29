@@ -1995,7 +1995,7 @@ function councilMarks(view, t, th, o) {
     if (k > 0 && k < 1) out.push(`<circle cx="${C}" cy="${C}" r="${n(ORB * 0.5 + 10 * eo(k))}" fill="none" stroke="${th.ok}" stroke-width="2" stroke-opacity="${n2(1 - k)}"/>`);
   }
   const label = verdict ? "VERDICT" : lastRound ? `ROUND ${lastRound.n} / ${lastRound.of ?? 3}` : "CONVENING";
-  out.push(`<text x="${C}" y="${n(C + R + 17)}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="9" letter-spacing="1.2" fill="${tint}" opacity="${n2(appear)}">COUNCIL \xB7 ${label}</text>`);
+  if (!o.compact) out.push(`<text x="${C}" y="${n(C + R + 17)}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="9" letter-spacing="1.2" fill="${tint}" opacity="${n2(appear)}">COUNCIL \xB7 ${label}</text>`);
   return `<g class="lk-council">${out.join("")}</g>`;
 }
 function frameMarks(view, t, th, o, landed) {
@@ -2006,6 +2006,16 @@ function frameMarks(view, t, th, o, landed) {
   out.push(`<circle class="lk-epoch-ring" cx="${C}" cy="${C}" r="${EPOCH_R}" fill="none" stroke="${mix(th.muted, th.warn, flash)}" stroke-width="${n(0.8 + 1.2 * flash)}" stroke-dasharray="1 3.5" stroke-opacity="${n2(0.4 + 0.5 * flash)}"/>`);
   const epoch = Number(view.epoch ?? 0);
   const lab = (e, op) => `<text x="${C}" y="${n(C - EPOCH_R - 4)}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="9" letter-spacing="1.4" fill="${th.muted}" opacity="${n2(op)}">EPOCH ${e}</text>`;
+  if (o.compact) {
+    for (const l of landed) {
+      const k = (t - l.at) / 0.5;
+      if (k < 0 || k >= 1) continue;
+      const a0 = Math.PI / 2 - 0.34 - 0.2 * eo(k);
+      const a1 = Math.PI / 2 + 0.34 + 0.2 * eo(k);
+      out.push(`<path d="M${n(C + EPOCH_R * Math.cos(a1))} ${n(C + EPOCH_R * Math.sin(a1))}A${EPOCH_R} ${EPOCH_R} 0 0 0 ${n(C + EPOCH_R * Math.cos(a0))} ${n(C + EPOCH_R * Math.sin(a0))}" fill="none" stroke="${l.c}" stroke-width="2.4" stroke-linecap="round" stroke-opacity="${n2(1 - k)}"/>`);
+    }
+    return out.join("");
+  }
   if (bump && !o.reduce && t - bump.at < th.motion.ease) {
     const k = io((t - bump.at) / th.motion.ease);
     out.push(lab(bump.from, 1 - k), lab(epoch, k));
@@ -2043,8 +2053,9 @@ function renderLaneOrbit(view, t, o = {}) {
     const s = l.role === "council" && seated > 0 ? { ...layout[i], split: layout[i].split * (1 - seated) } : layout[i];
     return planetMarks(l, s, lanes, ot, th, o, t, fx.tug.get(l.id));
   }).join("");
-  const h = Math.round(size * VIEW_H / VIEW);
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${VIEW_H}" role="img" aria-label="voice ${esc(state)}, ${lanes.length} lane${lanes.length === 1 ? "" : "s"}">` + frameMarks(view ?? {}, t, th, o, fx.landed) + tracks(lanes, layout, th) + (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : "") + voiceOrbMarks(state, t, { cx: C, cy: C, size: ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at }) + councilMarks(view ?? {}, t, th, o) + fx.under + planets + fx.over + "</svg>";
+  const vh = o.compact ? VIEW : VIEW_H;
+  const h = Math.round(size * vh / VIEW);
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes.length} lane${lanes.length === 1 ? "" : "s"}">` + frameMarks(view ?? {}, t, th, o, fx.landed) + tracks(lanes, layout, th) + (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : "") + voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at }) + councilMarks(view ?? {}, t, th, o) + fx.under + planets + fx.over + "</svg>";
 }
 
 // src/rail.js
@@ -2397,6 +2408,287 @@ function renderBlackboardFeed(feed, t, o = {}) {
   return `<section class="lk-feed" aria-label="Blackboard"><header class="lk-head"><span class="lk-micro">BLACKBOARD</span><span class="lk-count">${current} current</span></header><ol class="lk-entries">${html.join("") || '<li class="lk-empty">Nothing on the board yet.</li>'}</ol></section>`;
 }
 
+// src/phone.js
+var PHONE_MAX = 560;
+var WORD = {
+  idle: "Ready",
+  listening: "Listening",
+  speaking: "Speaking",
+  thinking: "Thinking",
+  working: "Working",
+  dispatching: "Handing off",
+  searching: "Searching",
+  escalating: "Escalating",
+  answered: "Speaking",
+  verified: "Verified",
+  council: "Deliberating",
+  corrected: "Corrected",
+  conflict: "Lanes disagree",
+  "barge-in": "Interrupted",
+  error: "Error"
+};
+var RETIRE_S3 = 0.9;
+function shortLabel(lane) {
+  let s = String(lane?.label ?? lane?.id ?? "");
+  s = s.replace(/^Claude\s+/i, "").replace(/\s+Q\d+(_\w+)?$/i, "").replace(/\s+instant$/i, "");
+  s = s.replace(/^(DeepSeek)\s+V[\d.]+\s+/i, "$1 ").replace(/^\w+\s+council$/i, "Council");
+  return s;
+}
+var SVG = (body2) => `<svg class="lk-glyph" viewBox="0 0 14 14" aria-hidden="true">${body2}</svg>`;
+var G = {
+  check: SVG('<path d="M3 7.4l2.6 2.6L11 4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'),
+  dot: SVG('<circle cx="7" cy="7" r="3.4" fill="currentColor"/>'),
+  ring: SVG('<circle cx="7" cy="7" r="3.6" fill="none" stroke="currentColor" stroke-width="1.5"/>'),
+  redo: SVG('<path d="M10.6 5.2A4.2 4.2 0 1 0 11.2 8.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M11.4 2.6v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'),
+  cross: SVG('<path d="M4 4l6 6M10 4l-6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'),
+  slash: SVG('<circle cx="7" cy="7" r="4.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4.2 9.8l5.6-5.6" stroke="currentColor" stroke-width="1.4"/>'),
+  lock: SVG('<rect x="3.2" y="6.4" width="7.6" height="5.4" rx="1.2" fill="currentColor"/><path d="M4.9 6.4V5a2.1 2.1 0 0 1 4.2 0v1.4" fill="none" stroke="currentColor" stroke-width="1.4"/>'),
+  up: SVG('<path d="M4.6 2.8h6.6v6.6M11 3L3.4 10.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'),
+  scale: SVG('<path d="M7 2.4v9.2M3.4 11.6h7.2M2.4 4.4h9.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M2.4 4.6L1.2 7.6h2.4zM11.6 4.6l-1.2 3h2.4z" fill="currentColor"/>')
+};
+function dotsGlyph(t, reduce) {
+  const op = (i) => reduce ? 0.8 : 0.3 + 0.7 * Math.max(0, Math.sin(t * 6.2 - i * 0.95));
+  return SVG([3, 7, 11].map((x, i) => `<circle cx="${x}" cy="7" r="1.5" fill="currentColor" opacity="${n2(op(i))}"/>`).join(""));
+}
+function laneGlyph(lane, t, th, reduce) {
+  const s = lane.state ?? "idle";
+  if (s === "thinking") return { g: dotsGlyph(t, reduce), tone: th.accent, word: "thinking" };
+  if (s === "retrying") return { g: G.redo, tone: th.warn, word: "retrying", spin: true };
+  if (s === "answered") return { g: G.dot, tone: th.info, word: "answered" };
+  if (s === "verified") return { g: G.check, tone: th.ok, word: "verified" };
+  if (s === "corrected") return { g: G.redo, tone: th.warn, word: "corrected" };
+  if (s === "superseded") return { g: G.slash, tone: th.muted, word: "replaced" };
+  if (s === "blocked") return { g: G.lock, tone: th.lock, word: "blocked by the privacy filter" };
+  if (s === "timeout" || s === "failed" || s === "dead") return { g: G.cross, tone: th.bad, word: s === "timeout" ? "timed out" : s };
+  if (s === "retired") return { g: G.check, tone: th.muted, word: "done" };
+  return { g: G.ring, tone: th.muted, word: s };
+}
+function laneIn(lane, t, th, reduce) {
+  let k = reduce ? 1 : eo(clamp01(laneSplit({ ...lane, retiredAt: null }, t, th.motion)));
+  if (lane.retiredAt != null) {
+    const exit = reduce ? t >= lane.retiredAt ? 0 : 1 : 1 - io(clamp01((t - lane.retiredAt - 0.5) / RETIRE_S3));
+    k = Math.min(k, exit);
+  }
+  return k;
+}
+function councilStatus(view, t, reduce) {
+  const fx = view?.fx ?? [];
+  const starts = fx.filter((f3) => f3.kind === "council-start" && f3.at <= t);
+  const s = starts[starts.length - 1];
+  if (!s) return null;
+  const close = fx.find((f3) => f3.kind === "council-close" && f3.at >= s.at && f3.at <= t);
+  const verdict = fx.find((f3) => f3.kind === "council-verdict" && f3.at >= s.at && f3.at <= t);
+  const end = verdict ?? close;
+  const k = (reduce ? 1 : io(clamp01((t - s.at) / 0.45))) * (end ? 1 - (reduce ? 1 : io(clamp01((t - end.at - 0.6) / 0.45))) : 1);
+  if (k <= 3e-3) return null;
+  const rounds = fx.filter((f3) => f3.kind === "council-round" && f3.at >= s.at && f3.at <= t);
+  const last = rounds[rounds.length - 1];
+  return { label: last ? `COUNCIL ${last.n}/${last.of ?? s.rounds ?? 3}` : "COUNCIL", k, seats: s.seats?.length ?? 3 };
+}
+function renderPhoneTop(view, t, o = {}) {
+  const th = theme(o.theme);
+  const call = view?.call ?? {};
+  const state = call.state ?? "idle";
+  const ease = th.motion?.ease ?? 0.44;
+  const k = o.reduce || call.prev == null || call.at == null ? 1 : io(clamp01((t - call.at) / ease));
+  const word = (s) => esc(WORD[s] ?? s);
+  const st = k < 1 ? `<span class="lk-call-state lk-xfade"><span class="lk-cs" data-state="${esc(call.prev)}" style="opacity:${n2(1 - Math.min(1, 2 * k))}"><i></i>${word(call.prev)}</span><span class="lk-cs" data-state="${esc(state)}" style="opacity:${n2(Math.max(0, 2 * k - 1))}"><i></i>${word(state)}</span></span>` : `<span class="lk-call-state"><span class="lk-cs" data-state="${esc(state)}"><i></i>${word(state)}</span></span>`;
+  const council = councilStatus(view, t, o.reduce);
+  const cc = council ? `<span class="lk-council-chip" style="opacity:${n2(council.k)};transform:translateY(${n2((1 - council.k) * -4)}px)">${esc(council.label)}</span>` : "";
+  const fx = view?.fx ?? [];
+  const bump = [...fx].reverse().find((f3) => f3.kind === "bump" && f3.at <= t);
+  const flash = bump && !o.reduce ? 1 - clamp01((t - bump.at) / 0.9) : 0;
+  const epoch = Number(view?.epoch ?? 0);
+  let num = `${epoch}`;
+  if (bump && !o.reduce && t - bump.at < ease) {
+    const r = io((t - bump.at) / ease);
+    num = `<span class="lk-roll"><span style="opacity:${n2(1 - r)};transform:translateY(${n2(-8 * r)}px)">${bump.from}</span><span style="opacity:${n2(r)};transform:translateY(${n2(8 * (1 - r))}px)">${epoch}</span></span>`;
+  }
+  const ep = `<span class="lk-epoch" title="Blackboard epoch: bumps on every barge-in"${flash > 0 ? ` style="--lk-flash:${n2(flash)}"` : ""}>EPOCH ${num}</span>`;
+  return `<div class="lk-top" data-state="${esc(state)}">${st}<span class="lk-top-end">${cc}${ep}</span></div>`;
+}
+function renderPhoneCaption(view, t, o = {}) {
+  const call = view?.call ?? {};
+  const heardWps = (call.cps ?? 15) / 5.5;
+  const heard = call.heard ? streamWords(call.heard, call.heardAt, t, o.reduce, heardWps).html : "";
+  const saidS = call.said ? streamWords(call.said, call.saidAt, t, o.reduce, 15 / 5.5) : null;
+  const said = saidS?.html ?? "";
+  const voiceLead = Boolean(said) && (call.heardAt == null || (call.saidAt ?? 0) >= call.heardAt);
+  if (!call.heard && !said) return '<div class="lk-caption lk-caption-empty"><p class="lk-cap-hint">Ask something. Helper lanes appear when the voice hands work off.</p></div>';
+  const you = call.heard ? `<p class="lk-cap-you${voiceLead ? "" : " lk-cap-lead"}"><span class="lk-micro">YOU</span>${heard || "&nbsp;"}</p>` : "";
+  const voice = said ? `<p class="lk-cap-voice${voiceLead ? " lk-cap-lead" : ""}"><span class="lk-micro">VOICE</span>${said}${saidS.done ? "" : '<span class="lk-caret"></span>'}</p>` : "";
+  return `<div class="lk-caption" data-lead="${voiceLead ? "voice" : "you"}">${you}${voice}</div>`;
+}
+function renderLaneChips(view, t, o = {}) {
+  const th = theme(o.theme);
+  const lanes = view?.lanes ?? [];
+  const ease = th.motion?.ease ?? 0.44;
+  const focus = o.ui?.sheet ? o.ui.focus ?? null : null;
+  const chips = [];
+  for (const lane of lanes) {
+    const k = laneIn(lane, t, th, o.reduce);
+    if (k <= 3e-3) continue;
+    const c = laneHue(th, lane);
+    const rc = roleTint(th, lane.role);
+    const g = laneGlyph(lane, t, th, o.reduce);
+    const since = lane.stateAt != null && lane.prevState != null && !o.reduce ? (t - lane.stateAt) / (ease * 1.6) : 1;
+    const flash = since >= 0 && since < 1 ? 1 - since : 0;
+    const spin = g.spin && !o.reduce ? ` style="transform:rotate(${Math.round(t * 300 % 360)}deg)"` : "";
+    const style = [`--lk-c:${c}`, `--lk-rc:${rc}`, `--lk-tone:${g.tone}`, `opacity:${n2(k)}`, `transform:scale(${n2(0.86 + 0.14 * k)})`];
+    if (flash > 0) style.push(`--lk-flash:${n2(flash)}`);
+    chips.push(`<button type="button" class="lk-chip${flash > 0 ? " lk-chip-flash" : ""}" data-lk-chip="${esc(lane.id)}" data-role="${esc(lane.role)}" data-state="${esc(lane.state ?? "idle")}" aria-pressed="${focus === lane.id}" title="${esc(String(lane.role).toUpperCase())} \xB7 ${esc(lane.label ?? lane.id)} \xB7 ${esc(g.word)}" style="${style.join(";")}"><span class="lk-swatch" aria-hidden="true"><i></i></span><span class="lk-chip-name">${esc(shortLabel(lane))}</span><span class="lk-chip-state" role="img" aria-label="${esc(g.word)}"><span class="lk-glyph-wrap"${spin}>${g.g}</span></span></button>`);
+  }
+  if (!chips.length) return `<div class="lk-chips lk-chips-empty"><span class="lk-micro">LANES</span><span class="lk-chips-note">${lanes.length ? "All lanes done." : "No helper lanes yet."}</span></div>`;
+  return `<div class="lk-chips" role="group" aria-label="Helper lanes">${chips.join("")}</div>`;
+}
+function who2(author, lanes) {
+  const lane = lanes.find((l) => l.id === author);
+  return { lane: lane ?? { id: author, role: inferRole(author) }, role: lane?.role ?? inferRole(author, lane?.role) };
+}
+function statusGlyph(item, t, th, lanes) {
+  const sinceStatus = t - (item.statusAt + LAND);
+  const shown = item.prevStatus && sinceStatus < 0 ? item.prevStatus : item.status;
+  if (item.view === "blocked") return { g: G.lock, tone: th.lock, word: "not sent: privacy filter" };
+  if (item.kind === "meta") return { g: G.up, tone: th.accent, word: `escalated to ${who2(item.to, lanes).role}` };
+  if (item.kind === "verdict") return { g: G.scale, tone: th.ok, word: "council verdict" };
+  if (item.kind === "progress") return { g: G.check, tone: th.ok, word: "progress" };
+  if (shown === "verified") return { g: G.check, tone: th.ok, word: `verified${item.verifiedBy ? ` by ${who2(item.verifiedBy, lanes).role}` : ""}`, fresh: sinceStatus >= 0 && sinceStatus < 0.7 };
+  if (shown === "corrected") return { g: G.redo, tone: th.warn, word: "correction" };
+  return { g: G.ring, tone: th.muted, word: "draft" };
+}
+function knowItem(item, feed, lanes, t, th, o, leave = 0) {
+  const w = who2(item.author, lanes);
+  const c = laneHue(th, w.lane);
+  const rc = roleTint(th, w.role);
+  const ease = th.motion?.ease ?? 0.44;
+  const at = item.at + (item.view === "current" ? LAND : 0);
+  const hK = (o.reduce ? 1 : io(clamp01((t - at) / (ease * 0.8)))) * (1 - leave);
+  const inK = (o.reduce ? 1 : io(clamp01((t - at - ease * 0.15) / (ease * 0.85)))) * (1 - Math.min(1, leave * 1.6));
+  if (hK <= 3e-3) return "";
+  const s = statusGlyph(item, t, th, lanes);
+  const conf = item.confidence != null && item.kind !== "progress" && item.view === "current" ? `<span class="lk-conf">${Math.round(item.confidence * 100)}%</span>` : "";
+  const chain = item.view === "current" ? chainOf(feed, item) : [];
+  let body2 = `<p class="lk-text">${esc(item.text)}</p>`;
+  if (item.kind === "progress") {
+    const steps = [...chainOf(feed, item), item];
+    const prevP = steps.length > 1 ? steps[steps.length - 2].progress ?? 0 : 0;
+    const pk = o.reduce ? 1 : io(clamp01((t - at) / ease));
+    const p = prevP + ((item.progress ?? 0) - prevP) * pk;
+    body2 = `<p class="lk-text">${esc(item.text)}</p><div class="lk-progress-row"><div class="lk-progress"><i style="width:${(p * 100).toFixed(1)}%"></i></div><span class="lk-conf">${steps.length} step${steps.length === 1 ? "" : "s"} \xB7 ${Math.round(p * 100)}%</span></div>`;
+  }
+  let was = "";
+  if (chain.length && item.kind !== "progress") {
+    const old = chain[chain.length - 1];
+    const k = o.reduce ? 1 : clamp01((t - at) / ease);
+    const strike = Math.round(io(clamp01(k * 1.6)) * 100);
+    was = `<p class="lk-know-was" style="opacity:${n2(0.35 + 0.65 * io(clamp01((k - 0.2) / 0.8)))}"><span class="lk-was-tag">${esc(who2(old.author, lanes).role.toUpperCase())} DRAFT</span><s style="--lk-strike:${strike}%">${esc(old.text)}</s></p>`;
+  }
+  const land = o.reduce ? 0 : 1 - clamp01((t - at) / 0.7);
+  const styles = [`--lk-c:${c}`, `--lk-rc:${rc}`, `--lk-tone:${s.tone}`, `opacity:${n2(inK)}`];
+  if (inK < 1) styles.push(`transform:translateY(${n2((1 - inK) * -10)}px)`);
+  if (hK < 1) styles.push(`max-height:${(hK * 170).toFixed(1)}px`, "overflow:hidden", `margin-top:${(hK * 8).toFixed(1)}px`);
+  if (land > 0) styles.push(`--lk-land:${n2(land)}`);
+  const lab = String(w.lane.label ?? "") && shortLabel(w.lane).toLowerCase() !== String(w.role).toLowerCase() ? w.lane.label : "";
+  return `<li class="lk-know-item${land > 0 ? " lk-landing" : ""}${s.fresh ? " lk-fresh" : ""}" data-view="${esc(item.view)}" data-kind="${esc(item.kind)}" data-status="${esc(item.status)}" data-author="${esc(item.author)}" style="${styles.join(";")}"><div class="lk-know-head"><i class="lk-dot"></i><span class="lk-role">${esc(w.role.toUpperCase())}</span>${lab ? `<span class="lk-author">${esc(shortLabel(w.lane))}</span>` : ""}<span class="lk-know-status" role="img" aria-label="${esc(s.word)}" title="${esc(s.word)}">${s.g}</span>${conf}</div>${body2}${was}</li>`;
+}
+function knowRows(feed, t, o = {}) {
+  const items = feed?.items ?? [];
+  const pending = (i) => {
+    if (i.view !== "superseded" || o.reduce) return false;
+    const by = items.find((x) => x.id != null && x.id === i.supersededBy);
+    return by && t < by.at + LAND;
+  };
+  const rows = [];
+  const ease = o.ease ?? 0.44;
+  for (const i of items) {
+    const view = pending(i) ? "current" : i.view;
+    if (!o.reduce && (view === "superseded" || view === "stale")) {
+      const by = view === "superseded" ? items.find((x) => x.id != null && x.id === i.supersededBy) : null;
+      const goneAt = by ? by.at + LAND : i.viewAt ?? i.staleAt;
+      if (goneAt != null && t >= goneAt && t - goneAt < ease) rows.push({ at: i.at + LAND, item: { ...i, view: "current" }, leave: io((t - goneAt) / ease) });
+      continue;
+    }
+    if (!(view === "current" || view === "blocked")) continue;
+    const visibleAt = i.at + (view === "current" ? LAND : 0);
+    if (!o.reduce && t < visibleAt) continue;
+    rows.push({ at: visibleAt, item: view === i.view ? i : { ...i, view } });
+  }
+  for (const b of feed?.bumps ?? []) {
+    if (b.at > t && !o.reduce) continue;
+    const stale = items.filter((i) => i.view === "stale" && i.epoch === b.epoch - 1).length;
+    const refused = items.filter((i) => i.view === "dropped" && i.epoch === b.epoch - 1 && (o.reduce || i.at <= t)).length;
+    rows.push({ at: b.at, bump: b, stale, refused });
+  }
+  return rows.sort((a, b) => b.at - a.at);
+}
+function renderKnowFeed(feed, t, o = {}) {
+  const th = theme(o.theme);
+  const lanes = o.lanes ?? [];
+  const ease = th.motion?.ease ?? 0.44;
+  const rows = knowRows(feed, t, { ...o, ease });
+  const html = rows.map((r) => {
+    if (!r.bump) return knowItem(r.item, feed, lanes, t, th, o, r.leave ?? 0);
+    const k = o.reduce ? 1 : eo(clamp01((t - r.bump.at) / ease));
+    const bits = [r.stale ? `${r.stale} cancelled` : "", r.refused ? `${r.refused} refused` : ""].filter(Boolean).join(" \xB7 ");
+    const grow = k < 1 ? `;max-height:${(k * 40).toFixed(1)}px;overflow:hidden` : "";
+    const wait = r === rows[0] && !o.reduce ? `<li class="lk-know-wait" style="opacity:${n2(k)}${grow}">${dotsGlyph(t, o.reduce)}<span>Lanes are working on epoch ${r.bump.epoch}.</span></li>` : "";
+    const bump = `<li class="lk-know-bump" title="${esc(bits.replace("refused", "late writes refused"))}" style="opacity:${n2(k)};--lk-grow:${n2(k)}${grow}"><span class="lk-bump-word">${esc(String(r.bump.reason ?? "barge-in").toUpperCase())} \u2192 EPOCH ${r.bump.epoch}</span>${bits ? `<span class="lk-bump-sum">${esc(bits)}</span>` : ""}</li>`;
+    return wait + bump;
+  }).join("");
+  const current = rows.filter((r) => r.item && r.item.view === "current").length;
+  return `<section class="lk-know" aria-label="What we know"><header class="lk-head"><span class="lk-micro">WHAT WE KNOW</span><span class="lk-count">${current ? `${current} current` : ""}</span></header><ol class="lk-know-list">${html || '<li class="lk-empty">Answers land here as lanes write them.</li>'}</ol></section>`;
+}
+function sheetOpen(ui, uiT, th, reduce) {
+  if (!ui) return 0;
+  const ease = (th.motion?.ease ?? 0.44) * 0.9;
+  const k = reduce || ui.at == null || uiT == null ? 1 : io(clamp01((uiT - ui.at) / ease));
+  return ui.sheet ? k : 1 - k;
+}
+function renderSheetPeek(view, t, o = {}) {
+  const th = theme(o.theme);
+  const feed = view?.feed ?? { items: [], bumps: [] };
+  const items = feed.items.filter((i) => i.view !== "evicted" && (o.reduce || t >= i.at + (i.view === "current" || i.view === "superseded" ? LAND : 0)));
+  const replaced = items.filter((i) => i.view === "superseded").length;
+  const cancelled = items.filter((i) => i.view === "stale" || i.view === "dropped").length;
+  const k = sheetOpen(o.ui, o.uiT, th, o.reduce);
+  const focus = o.ui?.focus && k > 3e-3 ? (view?.lanes ?? []).find((l) => l.id === o.ui.focus) : null;
+  const title = focus ? `${String(focus.role).toUpperCase()} lane` : "History";
+  const extra = [replaced ? `${replaced} replaced` : "", cancelled ? `${cancelled} cancelled` : ""].filter(Boolean);
+  const sum = focus ? esc(focus.label ?? focus.id) : extra.length ? extra.join(" \xB7 ") : `${items.length} write${items.length === 1 ? "" : "s"}`;
+  return `<span class="lk-grip" aria-hidden="true"></span><span class="lk-sheet-title">${esc(title)}</span><span class="lk-sheet-sum">${sum}</span><span class="lk-chev" aria-hidden="true" style="transform:rotate(${Math.round(180 * k)}deg)">${SVG('<path d="M3.5 8.8L7 5.3l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>')}</span>`;
+}
+function renderSheetBody(view, t, o = {}) {
+  const lanes = view?.lanes ?? [];
+  const focus = o.ui?.focus ? lanes.find((l) => l.id === o.ui.focus) : null;
+  const opts = { ...o, lanes };
+  if (focus) {
+    const mine = { ...view.feed, items: (view.feed?.items ?? []).filter((i) => i.author === focus.id), bumps: [] };
+    return `<section class="lk-sheet-lane"><ol class="lk-rows">${laneRow(focus, t, o, lanes) || ""}</ol></section>` + renderBlackboardFeed(mine, t, { ...opts, max: 20 }).replace("BLACKBOARD", "WRITES");
+  }
+  return renderBlackboardFeed(view?.feed ?? { items: [], bumps: [] }, t, { ...opts, max: 40 }).replace("BLACKBOARD", "BOARD HISTORY") + renderLaneRail(view, t, o);
+}
+function phoneParts(view, t, o = {}) {
+  const th = theme(o.theme);
+  const opts = { ...o, theme: th };
+  const k = sheetOpen(o.ui, o.uiT, th, o.reduce);
+  return {
+    top: renderPhoneTop(view, t, opts),
+    orbit: renderLaneOrbit(view, t, { ...opts, compact: true, size: o.phoneSize ?? 216 }),
+    caption: renderPhoneCaption(view, t, opts),
+    chips: renderLaneChips(view, t, opts),
+    know: view?.feed ? renderKnowFeed(view.feed, t, { ...opts, lanes: view.lanes }) : "",
+    peek: renderSheetPeek(view, t, opts),
+    body: k > 3e-3 ? renderSheetBody(view, t, opts) : "",
+    sheet: k
+  };
+}
+var PHONE_SKELETON = '<div class="lk-phone"><div class="lk-top-host"></div><div class="lk-orbit-host"></div><div class="lk-caption-host"></div><div class="lk-chips-host"></div><div class="lk-know-host"></div></div><div class="lk-scrim" data-lk-scrim></div><section class="lk-sheet" aria-label="Details"><button type="button" class="lk-sheet-peek" data-lk-sheet aria-expanded="false"></button><div class="lk-sheet-body"></div></section>';
+function renderPhonePanel(view, t, o = {}) {
+  const th = theme(o.theme);
+  const p = phoneParts(view, t, o);
+  return `<div class="lk-root lk-panel" data-lk-theme="${th.name}" data-lk-layout="phone" style="--lk-sheet:${n2(p.sheet)}"><div class="lk-phone"><div class="lk-top-host">${p.top}</div><div class="lk-orbit-host">${p.orbit}</div><div class="lk-caption-host">${p.caption}</div><div class="lk-chips-host">${p.chips}</div><div class="lk-know-host">${p.know}</div></div><div class="lk-scrim" data-lk-scrim></div><section class="lk-sheet" aria-label="Details"${p.sheet > 0.5 ? " data-open" : ""}><button type="button" class="lk-sheet-peek" data-lk-sheet aria-expanded="${p.sheet > 0.5}">${p.peek}</button><div class="lk-sheet-body">${p.body}</div></section></div>`;
+}
+
 // src/panel.js
 var CALL_WORD = {
   idle: "Ready",
@@ -2440,6 +2732,7 @@ function panelParts(view, t, o = {}) {
   };
 }
 function renderLanesPanel(view, t, o = {}) {
+  if (o.layout === "phone") return renderPhonePanel(view, t, o);
   const p = panelParts(view, t, o);
   return `<div class="lk-root lk-panel" data-lk-theme="${theme(o.theme).name}"><div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host">${p.orbit}</div><div class="lk-call-host">${p.call}</div></div><div class="lk-rail-host">${p.rail}</div><div class="lk-feed-host">${p.feed}</div></div></div>`;
 }
@@ -2832,25 +3125,102 @@ var setHtml = (el, html, cache3, k) => {
   cache3[k] = html;
   el.innerHTML = html;
 };
+var WIDE_SKELETON = '<div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host"></div><div class="lk-call-host"></div></div><div class="lk-rail-host"></div><div class="lk-feed-host"></div></div>';
 function mountLanesPanel(el, opts = {}) {
   const th = theme(opts.theme);
   el.classList.add("lk-root", "lk-panel");
   el.dataset.lkTheme = th.name;
-  el.innerHTML = '<div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host"></div><div class="lk-call-host"></div></div><div class="lk-rail-host"></div><div class="lk-feed-host"></div></div>';
+  const want = opts.layout ?? "auto";
+  const pick = () => want === "auto" ? (el.clientWidth || el.getBoundingClientRect?.().width || 1e4) < PHONE_MAX ? "phone" : "wide" : want;
+  let layout = null;
+  let cache3 = {};
   const host = (k) => el.querySelector(`.lk-${k}-host`);
-  const cache3 = {};
+  const ui = { sheet: false, at: null, focus: null };
+  const uiNow = () => performance.now() / 1e3;
+  let uiRaf = 0;
   let fixed = null;
   let loop;
+  let dims = { w: 390, h: 844 };
+  const measure = () => {
+    dims = { w: el.clientWidth || dims.w, h: el.clientHeight || dims.h };
+  };
+  const orbFit = () => Math.round(Math.max(190, Math.min(270, dims.w * 0.64, dims.h * 0.285)));
+  function build() {
+    measure();
+    layout = pick();
+    el.dataset.lkLayout = layout;
+    el.innerHTML = layout === "phone" ? PHONE_SKELETON : WIDE_SKELETON;
+    cache3 = {};
+    loop.hover(host("orbit"));
+  }
   const store = createLanesStore({ config: opts.config, clock: () => loop.clock() });
   loop = createLoop((t, orbitT, reduce) => {
     const view = fixed ?? store.view;
-    const parts = panelParts(view, t, { theme: th, size: opts.size, reduce, orbitT, paused: loop.paused(), max: opts.max, orb: opts.orb });
+    const o = { theme: th, size: opts.size, reduce, orbitT, paused: loop.paused(), max: opts.max, orb: opts.orb };
+    if (layout === "phone") {
+      const scripted = view?.ui;
+      const p = phoneParts(view, t, { ...o, phoneSize: opts.phoneSize ?? orbFit(), ui: scripted ?? ui, uiT: scripted ? t : uiNow() });
+      setHtml(host("top"), p.top, cache3, "top");
+      host("orbit").innerHTML = p.orbit;
+      setHtml(host("caption"), p.caption, cache3, "caption");
+      setHtml(host("chips"), p.chips, cache3, "chips");
+      setHtml(host("know"), p.know, cache3, "know");
+      const peek = el.querySelector(".lk-sheet-peek");
+      setHtml(peek, p.peek, cache3, "peek");
+      peek.setAttribute("aria-expanded", String(p.sheet > 0.5));
+      setHtml(el.querySelector(".lk-sheet-body"), p.body, cache3, "body");
+      el.style.setProperty("--lk-sheet", n2(p.sheet));
+      el.querySelector(".lk-sheet").toggleAttribute("data-open", p.sheet > 0.5);
+      return;
+    }
+    const parts = panelParts(view, t, o);
     host("orbit").innerHTML = parts.orbit;
     setHtml(host("call"), parts.call, cache3, "call");
     setHtml(host("rail"), parts.rail, cache3, "rail");
     setHtml(host("feed"), parts.feed, cache3, "feed");
   }, { fps: opts.fps, reduce: opts.reduce });
-  loop.hover(host("orbit"));
+  build();
+  const animateUi = () => {
+    if (uiRaf) cancelAnimationFrame(uiRaf);
+    const until = uiNow() + (th.motion?.ease ?? 0.44) + 0.08;
+    const step = () => {
+      loop.frame();
+      uiRaf = uiNow() < until ? requestAnimationFrame(step) : 0;
+    };
+    uiRaf = requestAnimationFrame(step);
+  };
+  function sheet(open, focus = null) {
+    if (open !== ui.sheet) {
+      ui.sheet = open;
+      ui.at = uiNow();
+    }
+    if (open) ui.focus = focus ?? null;
+    animateUi();
+  }
+  const onClick = (e) => {
+    if (layout !== "phone") return;
+    const chip = e.target.closest?.("[data-lk-chip]");
+    if (chip) {
+      const id = chip.dataset.lkChip;
+      ui.sheet && ui.focus === id ? sheet(false) : sheet(true, id);
+      return;
+    }
+    if (e.target.closest?.("[data-lk-sheet]")) {
+      sheet(!ui.sheet);
+      return;
+    }
+    if (e.target.closest?.("[data-lk-scrim]")) sheet(false);
+  };
+  el.addEventListener("click", onClick);
+  let ro = null;
+  if (typeof ResizeObserver === "function") {
+    ro = new ResizeObserver(() => {
+      if (pick() !== layout) build();
+      else measure();
+      loop.frame();
+    });
+    ro.observe(el);
+  }
   loop.start();
   return {
     update(json, config) {
@@ -2869,11 +3239,19 @@ function mountLanesPanel(el, opts = {}) {
       loop.seek(t);
     },
     seek: (t) => loop.seek(t),
+    /** Phone layout: open or close the bottom sheet, optionally on one lane's detail. */
+    sheet,
+    get layout() {
+      return layout;
+    },
     get view() {
       return fixed ?? store.view;
     },
     destroy() {
       loop.destroy();
+      ro?.disconnect();
+      el.removeEventListener("click", onClick);
+      if (uiRaf) cancelAnimationFrame(uiRaf);
       el.innerHTML = "";
     }
   };
@@ -2972,6 +3350,7 @@ export {
   ORB_MODE,
   ORB_STATES,
   PERIOD,
+  PHONE_MAX,
   PLANET,
   ROLES,
   SLATE_Y,
@@ -2990,6 +3369,7 @@ export {
   buildView,
   callAt,
   chainOf,
+  councilStatus,
   createBlackboard,
   createLanesStore,
   createLoop,
@@ -3006,6 +3386,7 @@ export {
   inferRole,
   io,
   isLaneStatus,
+  knowRows,
   laneHue,
   lanePeriod,
   laneRow,
@@ -3024,15 +3405,25 @@ export {
   orbitLayout,
   orbitRadius,
   panelParts,
+  phoneParts,
   prog,
   registerOrbAdapter,
   renderBlackboardFeed,
   renderCallLine,
+  renderKnowFeed,
+  renderLaneChips,
   renderLaneOrbit,
   renderLaneRail,
   renderLanesPanel,
+  renderPhoneCaption,
+  renderPhonePanel,
+  renderPhoneTop,
+  renderSheetBody,
+  renderSheetPeek,
   renderVoiceOrb,
   roleTint,
+  sheetOpen,
+  shortLabel,
   spring,
   springK,
   stateTone,

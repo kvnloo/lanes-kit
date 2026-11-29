@@ -26,6 +26,11 @@
     body.capture .bar, body.capture .blurb { display: none; }
     body.capture .wrap { padding: 12px; }
     body.capture .lk-root * { animation: none !important; }
+    /* Phone: the panel is the screen. */
+    #panel[data-lk-layout='phone'] { min-height: 0; height: calc(100dvh - 24px); }
+    body.capture .wrap:has(#panel[data-lk-layout='phone']) { padding: 0; }
+    body.capture #panel[data-lk-layout='phone'] { height: 100dvh; border-radius: 0; border: 0; }
+    .wrap:has(#panel[data-lk-layout='phone']) { padding: 12px; }
   </style>
 </head>
 <body>
@@ -65,7 +70,21 @@
     tsel.onchange = () => go('theme', tsel.value)
     document.getElementById('blurb').textContent = sc.blurb
     const el = document.getElementById('panel')
-    const panel = mountLanesPanel(el, { theme: themeName, size: 300, reduce: q.has('reduce'), orb: q.get('orb') ?? undefined })
+    const panel = mountLanesPanel(el, { theme: themeName, size: 300, reduce: q.has('reduce'), orb: q.get('orb') ?? undefined, layout: q.get('layout') ?? 'auto' })
+    // ?ui=8:history,11:close,12:lane=large-1,14.5:close scripts the phone sheet on the scenario clock,
+    // so phone clips stay frame-exact (taps still work when no script is given).
+    const uiScript = (q.get('ui') ?? '').split(',').filter(Boolean).map(s => { const [at, act] = s.split(':'); return { at: Number(at), act } }).sort((a, b) => a.at - b.at)
+    const uiAt = s => {
+      if (!uiScript.length) return undefined
+      const ui = { sheet: false, at: null, focus: null }
+      for (const e of uiScript) {
+        if (e.at > s) break
+        const open = e.act !== 'close'
+        if (open !== ui.sheet) { ui.sheet = open; ui.at = e.at }
+        if (open) ui.focus = e.act.startsWith('lane=') ? e.act.slice(5) : null
+      }
+      return ui
+    }
     const scrub = document.getElementById('scrub')
     const clock = document.getElementById('clock')
     const playBtn = document.getElementById('play')
@@ -77,7 +96,8 @@
     /** Frame-exact: draw the scripted view at t (the planets' clock is t too). */
     function seek(s) {
       t = Math.min(sc.duration, Math.max(0, s))
-      panel.render(sc.viewAt(t), t)
+      const ui = uiAt(t)
+      panel.render(ui ? { ...sc.viewAt(t), ui } : sc.viewAt(t), t)
       scrub.value = String(t)
       clock.textContent = t.toFixed(2) + ' s'
       return t

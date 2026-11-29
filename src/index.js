@@ -11,6 +11,7 @@ export { TYPE_CPS, WORDS_PER_S, badges, laneRow, renderLaneRail, streamWords, ty
 export { chainOf, feedFrom, feedInit, feedReduce, supersededOf } from './feed.js'
 export { LAND, renderBlackboardFeed } from './feedView.js'
 export { CALL_WORD, SPEECH_CPS, panelParts, renderCallLine, renderLanesPanel } from './panel.js'
+export { PHONE_MAX, councilStatus, knowRows, phoneParts, renderKnowFeed, renderLaneChips, renderPhoneCaption, renderPhonePanel, renderPhoneTop, renderSheetBody, renderSheetPeek, sheetOpen, shortLabel } from './phone.js'
 export { CATALOG, EFFORT_PIPS, LANE_STATES, ROLES, inferRole, isLaneStatus, normalize } from './model.js'
 export { THEMES, THEME_NAMES, laneHue, roleTint, stateTone, theme } from './themes.js'
 export { FX_DUR, fxFrom, fxFromReads, liveFx } from './fx.js'

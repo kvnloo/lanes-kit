@@ -5,6 +5,7 @@
 import { renderBlackboardFeed } from './feedView.js'
 import { clamp01, esc, io, n2 } from './math.js'
 import { renderLaneOrbit } from './orbit.js'
+import { renderPhonePanel } from './phone.js'
 import { renderLaneRail, streamWords } from './rail.js'
 import { theme } from './themes.js'
 
@@ -55,6 +56,7 @@ export function panelParts(view, t, o = {}) {
  * @param {{theme?:string|object, size?:number, reduce?:boolean, orbitT?:number, orb?:string}} [o]
  */
 export function renderLanesPanel(view, t, o = {}) {
+  if (o.layout === 'phone') return renderPhonePanel(view, t, o)
   const p = panelParts(view, t, o)
   return `<div class="lk-root lk-panel" data-lk-theme="${theme(o.theme).name}">` +
     `<div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host">${p.orbit}</div><div class="lk-call-host">${p.call}</div></div>` +

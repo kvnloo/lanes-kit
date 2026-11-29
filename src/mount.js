@@ -7,6 +7,8 @@ import { fxFromReads } from './fx.js'
 import { orbAdapter, renderVoiceOrb } from './orb.js'
 import { renderLaneOrbit } from './orbit.js'
 import { panelParts } from './panel.js'
+import { PHONE_MAX, PHONE_SKELETON, phoneParts } from './phone.js'
+import { n2 } from './math.js'
 import { renderLaneRail } from './rail.js'
 import { renderBlackboardFeed } from './feedView.js'
 import { buildView } from './script.js'
@@ -132,31 +134,97 @@ const setHtml = (el, html, cache, k) => {
   el.innerHTML = html
 }
 
+const WIDE_SKELETON = '<div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host"></div><div class="lk-call-host"></div></div><div class="lk-rail-host"></div><div class="lk-feed-host"></div></div>'
+
 /**
  * Mount a LanesPanel into `el`.
+ * `layout`: 'auto' (default) picks the phone layout when the panel is narrower than PHONE_MAX (560 px)
+ * and the wide one otherwise, re-checking on resize; 'phone' or 'wide' pins it.
  * @param {HTMLElement} el
- * @param {{theme?:'talk'|'canvas'|object, config?:object[], size?:number, reduce?:'auto'|boolean, fps?:number, max?:number}} [opts]
- * @returns {{update(json:object, config?:object[]):void, setCall(state:string, extra?:object):void, seek(t:number|null):void, render(view:object, t:number):void, readonly view:object, destroy():void}}
+ * @param {{theme?:string|object, config?:object[], size?:number, reduce?:'auto'|boolean, fps?:number, max?:number, orb?:string, layout?:'auto'|'phone'|'wide', phoneSize?:number}} [opts]
+ * @returns {{update(json:object, config?:object[]):void, setCall(state:string, extra?:object):void, seek(t:number|null):void, render(view:object, t:number):void, sheet(open:boolean, focus?:string|null):void, readonly layout:string, readonly view:object, destroy():void}}
  */
 export function mountLanesPanel(el, opts = {}) {
   const th = theme(opts.theme)
   el.classList.add('lk-root', 'lk-panel')
   el.dataset.lkTheme = th.name
-  el.innerHTML = '<div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host"></div><div class="lk-call-host"></div></div><div class="lk-rail-host"></div><div class="lk-feed-host"></div></div>'
+  const want = opts.layout ?? 'auto'
+  const pick = () => (want === 'auto' ? ((el.clientWidth || el.getBoundingClientRect?.().width || 1e4) < PHONE_MAX ? 'phone' : 'wide') : want)
+  let layout = null
+  let cache = {}
   const host = k => el.querySelector(`.lk-${k}-host`)
-  const cache = {}
+  // Phone sheet state. Taps animate it on a real-time clock; a scripted view can carry its own `ui`
+  // (on the scenario clock) so clips stay frame-exact.
+  const ui = { sheet: false, at: null, focus: null }
+  const uiNow = () => performance.now() / 1000
+  let uiRaf = 0
   let fixed = null // a view supplied by render() (demo / film), else the store's
   let loop
+  // Phone orbit: as big as the screen allows (about 64% of the width, 28.5% of the height).
+  let dims = { w: 390, h: 844 }
+  const measure = () => { dims = { w: el.clientWidth || dims.w, h: el.clientHeight || dims.h } }
+  const orbFit = () => Math.round(Math.max(190, Math.min(270, dims.w * 0.64, dims.h * 0.285)))
+  function build() {
+    measure()
+    layout = pick()
+    el.dataset.lkLayout = layout
+    el.innerHTML = layout === 'phone' ? PHONE_SKELETON : WIDE_SKELETON
+    cache = {}
+    loop.hover(host('orbit'))
+  }
   const store = createLanesStore({ config: opts.config, clock: () => loop.clock() })
   loop = createLoop((t, orbitT, reduce) => {
     const view = fixed ?? store.view
-    const parts = panelParts(view, t, { theme: th, size: opts.size, reduce, orbitT, paused: loop.paused(), max: opts.max, orb: opts.orb })
+    const o = { theme: th, size: opts.size, reduce, orbitT, paused: loop.paused(), max: opts.max, orb: opts.orb }
+    if (layout === 'phone') {
+      const scripted = view?.ui
+      const p = phoneParts(view, t, { ...o, phoneSize: opts.phoneSize ?? orbFit(), ui: scripted ?? ui, uiT: scripted ? t : uiNow() })
+      setHtml(host('top'), p.top, cache, 'top')
+      host('orbit').innerHTML = p.orbit
+      setHtml(host('caption'), p.caption, cache, 'caption')
+      setHtml(host('chips'), p.chips, cache, 'chips')
+      setHtml(host('know'), p.know, cache, 'know')
+      const peek = el.querySelector('.lk-sheet-peek')
+      setHtml(peek, p.peek, cache, 'peek')
+      peek.setAttribute('aria-expanded', String(p.sheet > 0.5))
+      setHtml(el.querySelector('.lk-sheet-body'), p.body, cache, 'body')
+      el.style.setProperty('--lk-sheet', n2(p.sheet))
+      el.querySelector('.lk-sheet').toggleAttribute('data-open', p.sheet > 0.5)
+      return
+    }
+    const parts = panelParts(view, t, o)
     host('orbit').innerHTML = parts.orbit
     setHtml(host('call'), parts.call, cache, 'call')
     setHtml(host('rail'), parts.rail, cache, 'rail')
     setHtml(host('feed'), parts.feed, cache, 'feed')
   }, { fps: opts.fps, reduce: opts.reduce })
-  loop.hover(host('orbit'))
+  build()
+  /** Redraw every frame while the sheet animates (the main loop may be paused on a seek). */
+  const animateUi = () => {
+    if (uiRaf) cancelAnimationFrame(uiRaf)
+    const until = uiNow() + (th.motion?.ease ?? 0.44) + 0.08
+    const step = () => { loop.frame(); uiRaf = uiNow() < until ? requestAnimationFrame(step) : 0 }
+    uiRaf = requestAnimationFrame(step)
+  }
+  function sheet(open, focus = null) {
+    if (open !== ui.sheet) { ui.sheet = open; ui.at = uiNow() }
+    // Closing keeps the focused lane so the content does not swap mid-slide.
+    if (open) ui.focus = focus ?? null
+    animateUi()
+  }
+  const onClick = e => {
+    if (layout !== 'phone') return
+    const chip = e.target.closest?.('[data-lk-chip]')
+    if (chip) { const id = chip.dataset.lkChip; ui.sheet && ui.focus === id ? sheet(false) : sheet(true, id); return }
+    if (e.target.closest?.('[data-lk-sheet]')) { sheet(!ui.sheet); return }
+    if (e.target.closest?.('[data-lk-scrim]')) sheet(false)
+  }
+  el.addEventListener('click', onClick)
+  let ro = null
+  if (typeof ResizeObserver === 'function') {
+    ro = new ResizeObserver(() => { if (pick() !== layout) build(); else measure(); loop.frame() })
+    ro.observe(el)
+  }
   loop.start()
   return {
     update(json, config) { fixed = null; store.update(json, config); loop.kick() },
@@ -164,8 +232,11 @@ export function mountLanesPanel(el, opts = {}) {
     /** Draw an explicit view at t (scripted timelines, films). */
     render(view, t) { fixed = view; loop.seek(t) },
     seek: t => loop.seek(t),
+    /** Phone layout: open or close the bottom sheet, optionally on one lane's detail. */
+    sheet,
+    get layout() { return layout },
     get view() { return fixed ?? store.view },
-    destroy() { loop.destroy(); el.innerHTML = '' }
+    destroy() { loop.destroy(); ro?.disconnect(); el.removeEventListener('click', onClick); if (uiRaf) cancelAnimationFrame(uiRaf); el.innerHTML = '' }
   }
 }
 

@@ -533,7 +533,8 @@ function councilMarks(view, t, th, o) {
     if (k > 0 && k < 1) out.push(`<circle cx="${C}" cy="${C}" r="${n(ORB * 0.5 + 10 * eo(k))}" fill="none" stroke="${th.ok}" stroke-width="2" stroke-opacity="${n2(1 - k)}"/>`)
   }
   const label = verdict ? 'VERDICT' : lastRound ? `ROUND ${lastRound.n} / ${lastRound.of ?? 3}` : 'CONVENING'
-  out.push(`<text x="${C}" y="${n(C + R + 17)}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="9" letter-spacing="1.2" fill="${tint}" opacity="${n2(appear)}">COUNCIL · ${label}</text>`)
+  // Compact (phone): the round shows in the status strip as real text, not as 6 px SVG type.
+  if (!o.compact) out.push(`<text x="${C}" y="${n(C + R + 17)}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="9" letter-spacing="1.2" fill="${tint}" opacity="${n2(appear)}">COUNCIL · ${label}</text>`)
   return `<g class="lk-council">${out.join('')}</g>`
 }
 
@@ -546,6 +547,18 @@ function frameMarks(view, t, th, o, landed) {
   out.push(`<circle class="lk-epoch-ring" cx="${C}" cy="${C}" r="${EPOCH_R}" fill="none" stroke="${mix(th.muted, th.warn, flash)}" stroke-width="${n(0.8 + 1.2 * flash)}" stroke-dasharray="1 3.5" stroke-opacity="${n2(0.4 + 0.5 * flash)}"/>`)
   const epoch = Number(view.epoch ?? 0)
   const lab = (e, op) => `<text x="${C}" y="${n(C - EPOCH_R - 4)}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="9" letter-spacing="1.4" fill="${th.muted}" opacity="${n2(op)}">EPOCH ${e}</text>`
+  if (o.compact) {
+    // Phone: no slate and no SVG labels (the epoch is a chip in the status strip). Packets fly down
+    // out of the orbit toward the feed below it, and the ring's bottom arc glows as each one lands.
+    for (const l of landed) {
+      const k = (t - l.at) / 0.5
+      if (k < 0 || k >= 1) continue
+      const a0 = Math.PI / 2 - 0.34 - 0.2 * eo(k)
+      const a1 = Math.PI / 2 + 0.34 + 0.2 * eo(k)
+      out.push(`<path d="M${n(C + EPOCH_R * Math.cos(a1))} ${n(C + EPOCH_R * Math.sin(a1))}A${EPOCH_R} ${EPOCH_R} 0 0 0 ${n(C + EPOCH_R * Math.cos(a0))} ${n(C + EPOCH_R * Math.sin(a0))}" fill="none" stroke="${l.c}" stroke-width="2.4" stroke-linecap="round" stroke-opacity="${n2(1 - k)}"/>`)
+    }
+    return out.join('')
+  }
   if (bump && !o.reduce && t - bump.at < th.motion.ease) {
     const k = io((t - bump.at) / th.motion.ease)
     out.push(lab(bump.from, 1 - k), lab(epoch, k))
@@ -588,12 +601,13 @@ export function renderLaneOrbit(view, t, o = {}) {
     const s = l.role === 'council' && seated > 0 ? { ...layout[i], split: layout[i].split * (1 - seated) } : layout[i]
     return planetMarks(l, s, lanes, ot, th, o, t, fx.tug.get(l.id))
   }).join('')
-  const h = Math.round((size * VIEW_H) / VIEW)
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${VIEW_H}" role="img" aria-label="voice ${esc(state)}, ${lanes.length} lane${lanes.length === 1 ? '' : 's'}">` +
+  const vh = o.compact ? VIEW : VIEW_H
+  const h = Math.round((size * vh) / VIEW)
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes.length} lane${lanes.length === 1 ? '' : 's'}">` +
     frameMarks(view ?? {}, t, th, o, fx.landed) +
     tracks(lanes, layout, th) +
     (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : '') +
-    voiceOrbMarks(state, t, { cx: C, cy: C, size: ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at }) +
+    voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at }) +
     councilMarks(view ?? {}, t, th, o) +
     fx.under + planets + fx.over + '</svg>'
 }
