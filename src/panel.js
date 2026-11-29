@@ -3,7 +3,7 @@
 // -> HTML string. The mount helper updates its regions separately so the orbit can redraw every frame
 // without touching the rows.
 import { renderBlackboardFeed } from './feedView.js'
-import { renderContextBoard, renderVoiceSees } from './contextView.js'
+import { renderContextBoard } from './contextView.js'
 import { clamp01, esc, io, n2 } from './math.js'
 import { renderLaneOrbit } from './orbit.js'
 import { renderPhonePanel } from './phone.js'
@@ -47,11 +47,13 @@ export function panelParts(view, t, o = {}) {
   // conclusions on the board), and notes from before the current topic clear.
   const railOpts = v2 ? { ...opts, noQuotes: true, topicAt: view.context.at(t).topics.at(-1)?.at ?? null } : opts
   return {
-    orbit: renderLaneOrbit(view, t, opts),
+    // v2 (wide): the orb is the hero (a larger sphere inside its rings, no unlabelled slate: the board is right there)
+    orbit: renderLaneOrbit(view, t, v2 ? { ...opts, hero: true } : opts),
     call: renderCallLine(view, t, opts),
-    // v2: the 'What the voice sees' panel sits under the rail, so the board stays under the orb.
-    rail: renderLaneRail(view, t, railOpts) + (v2 ? renderVoiceSees(view.context.at(t), t, { ...opts, tl: view.context }) : ''),
-    feed: v2 ? renderContextBoard(view, t, { ...opts, wide: true, noDev: true }) : view?.feed ? renderBlackboardFeed(view.feed, t, { ...opts, lanes: view.lanes }) : ''
+    rail: renderLaneRail(view, t, railOpts),
+    // v2: the board sits under the lane rail (right column) with the 'What the voice sees' panel under it, so the
+    // orb column and the board column are about as tall as each other.
+    feed: v2 ? renderContextBoard(view, t, { ...opts, wide: true }) : view?.feed ? renderBlackboardFeed(view.feed, t, { ...opts, lanes: view.lanes }) : ''
   }
 }
 

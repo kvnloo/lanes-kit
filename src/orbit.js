@@ -28,6 +28,8 @@ export const SLATE_Y = VIEW / 2 + EPOCH_R + 20
 export const VIEW_H = SLATE_Y + 14
 const C = VIEW / 2
 export const ORB = 84 // the voice orb as drawn at the centre: big, alone, the hero
+/** Board v2 on a wide panel: the orb is drawn this much larger (it was small inside its innermost ring). */
+export const HERO = 1.2
 /** Seconds a lane takes to spring out of the orb onto its ring (default motion). */
 export const SPLIT_S = 1.2
 const SEAT_EASE = 1.0 // seats slide apart gently (sine ease, peak ~1.6 rad/s), slower than a fast lane laps
@@ -650,6 +652,18 @@ function frameMarks(view, t, th, o, landed) {
     const k = (t - l.at) / 0.45
     if (k >= 0 && k < 1) glow += `<rect x="${n(C - 26 - 5 * eo(k))}" y="${n(SLATE_Y - 9 - 3 * eo(k))}" width="${n(52 + 10 * eo(k))}" height="${n(18 + 6 * eo(k))}" rx="6" fill="none" stroke="${l.c}" stroke-width="1.5" stroke-opacity="${n2(1 - k)}"/>`
   }
+  // Hero (board v2): the context board sits right under the orb, so there is no slate box or label; a packet
+  // landing on it glows the ring's bottom arc, like the phone's.
+  if (o.hero) {
+    for (const l of landed) {
+      const k = (t - l.at) / 0.5
+      if (k < 0 || k >= 1) continue
+      const a0 = Math.PI / 2 - 0.34 - 0.2 * eo(k)
+      const a1 = Math.PI / 2 + 0.34 + 0.2 * eo(k)
+      out.push(`<path d="M${n(C + EPOCH_R * Math.cos(a1))} ${n(C + EPOCH_R * Math.sin(a1))}A${EPOCH_R} ${EPOCH_R} 0 0 0 ${n(C + EPOCH_R * Math.cos(a0))} ${n(C + EPOCH_R * Math.sin(a0))}" fill="none" stroke="${l.c}" stroke-width="2.4" stroke-linecap="round" stroke-opacity="${n2(1 - k)}"/>`)
+    }
+    return out.join('')
+  }
   out.push(glow,
     `<rect x="${C - 26}" y="${SLATE_Y - 9}" width="52" height="18" rx="4" fill="${th.panel}" stroke="${th.border}" stroke-width="1"/>`,
     `<text x="${C}" y="${SLATE_Y + 3}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="8.5" letter-spacing="1.4" fill="${th.muted}">BOARD</text>`)
@@ -697,7 +711,7 @@ export function renderLaneOrbit(view, t, o = {}) {
     frameMarks(view ?? {}, t, th, o, fx.landed) +
     tracks(lanes, layout, th, followRetire) +
     (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : '') +
-    voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at, fx: view?.fx, lanes, ...(subOrbs ? { planets: planetData, extent: VIEW, clear: Math.min(...Object.values(ORBIT_R)) } : {}) }) +
+    voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : o.hero ? ORB * HERO : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at, fx: view?.fx, lanes, ...(subOrbs ? { planets: planetData, extent: VIEW, clear: Math.min(...Object.values(ORBIT_R)) } : {}) }) +
     councilMarks(view ?? {}, t, th, o) +
     fx.under + planets + fx.over + '</svg>'
 }

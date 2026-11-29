@@ -1688,7 +1688,7 @@ function clayPose(q, ctx) {
       const x = ra / Tin;
       const rho = q.ring + (Ds2 - q.ring) * Math.pow(x, DRAW);
       const a = lap + curlIn(x);
-      const r2 = q.rFinal + (rhS - q.rFinal) * smooth(0.3, 1, x);
+      const r4 = q.rFinal + (rhS - q.rFinal) * smooth(0.3, 1, x);
       const e2 = 1 + (NECK_E - 1) * smooth(0.4, 1, x) + 0.12 * Math.sin(Math.PI * x);
       const hand2 = smooth(Tin - 0.3, Tin, ra);
       const vr = (Ds2 - q.ring) * DRAW * Math.pow(x, DRAW - 1) / Tin;
@@ -1703,7 +1703,7 @@ function clayPose(q, ctx) {
         const S0 = stubAt(Math.max(0, Tin - ra - LEAD), rbR, Ds2, rhS);
         reach = S0.L ? { ...lobeUniform(dReach, S0.L, ctx, null), m: S0.m } : null;
       }
-      return { lobe: reach, sub: { visible: true, x: px2, y: py2, r: r2, e: e2, axis: [vx / vl2, vy / vl2], hand: hand2, motes: [], wakeK: 1 - smooth(0, 0.5, x), field: { c: [px2, py2, 0], rot: { rotX: ctx.rotX, rotY: ctx.rotY }, scale: ctx.scale, rh: r2 } } };
+      return { lobe: reach, sub: { visible: true, x: px2, y: py2, r: r4, e: e2, axis: [vx / vl2, vy / vl2], hand: hand2, motes: [], wakeK: 1 - smooth(0, 0.5, x), field: { c: [px2, py2, 0], rot: { rotX: ctx.rotX, rotY: ctx.rotY }, scale: ctx.scale, rh: r4 } } };
     }
     const after2 = ra - Tin;
     const M = MERGE_K * S;
@@ -2019,7 +2019,7 @@ function subOrbsOf(planets, size, look, ctx = null) {
   return subs;
 }
 function createJarvisAdapter({ name = "jarvis-orb", frame = null } = {}) {
-  const memo2 = /* @__PURE__ */ new Map();
+  const memo3 = /* @__PURE__ */ new Map();
   return {
     name,
     ethos: "A noise-displaced, morphing iridescent blob (cyan / blue / violet bands, soft fresnel glow, bloom) with faint dust, that shows what the brain is doing: particles absorb when something is saved, a red pulse on a contradiction, a cyan flash when state changes, a violet shift while searching, shrink-and-expand when context compresses, sub-orbs when a team is dispatched. The layer maps lanes-kit events onto those reactions and adds a voice breath; it never restyles the orb. Its lanes are its own sub-orbs.",
@@ -2029,7 +2029,7 @@ function createJarvisAdapter({ name = "jarvis-orb", frame = null } = {}) {
     drawsPlanets: true,
     /** The dotted track of a retiring lane follows its sub-orb in (orbit.js asks; see clay.js retireTrack). */
     retireTrack,
-    clearCache: () => memo2.clear(),
+    clearCache: () => memo3.clear(),
     /**
      * @param {string} state call state
      * @param {number} t seconds
@@ -2067,12 +2067,12 @@ function createJarvisAdapter({ name = "jarvis-orb", frame = null } = {}) {
       }
       const lobes = subs.lobes ?? [];
       const key2 = JSON.stringify([f, subs, lobes, L, o.cx, o.cy, o.theme?.name, o.theme?.jarvis?.look]);
-      let body2 = memo2.get(key2);
+      let body2 = memo3.get(key2);
       if (body2 === void 0) {
         const url = frame ? frame(f, look, L, half, subs, lobes) : null;
         body2 = url ? `<image href="${url}" x="${n(o.cx - L / 2)}" y="${n(o.cy - L / 2)}" width="${n(L)}" height="${n(L)}" preserveAspectRatio="none"/>` : vectorMarks2(f, look, { cx: o.cx, cy: o.cy, L, half, subs, id: `jv${Math.round(o.cx)}x${Math.round(o.cy)}` });
-        if (memo2.size > 6) memo2.delete(memo2.keys().next().value);
-        memo2.set(key2, body2);
+        if (memo3.size > 6) memo3.delete(memo3.keys().next().value);
+        memo3.set(key2, body2);
       }
       return `<g data-orb="${state}" data-orb-mode="${this.modeOf(state)}" data-orb-mood="${f.mood}" data-orb-reaction="${f.reaction ?? "none"}"${orbit ? ` data-planets="sub-orbs" data-sub-orbs="${subs.filter((s) => s.s > 1e-4).length}" data-lobes="${lobes.length}"` : ""}>${body2}</g>`;
     }
@@ -2572,6 +2572,7 @@ var SLATE_Y = VIEW / 2 + EPOCH_R + 20;
 var VIEW_H = SLATE_Y + 14;
 var C = VIEW / 2;
 var ORB = 84;
+var HERO = 1.2;
 var SPLIT_S = 1.2;
 var SEAT_EASE = 1;
 var RETIRE_S = 0.9;
@@ -3145,6 +3146,16 @@ function frameMarks(view, t, th, o, landed) {
     const k = (t - l.at) / 0.45;
     if (k >= 0 && k < 1) glow += `<rect x="${n(C - 26 - 5 * eo(k))}" y="${n(SLATE_Y - 9 - 3 * eo(k))}" width="${n(52 + 10 * eo(k))}" height="${n(18 + 6 * eo(k))}" rx="6" fill="none" stroke="${l.c}" stroke-width="1.5" stroke-opacity="${n2(1 - k)}"/>`;
   }
+  if (o.hero) {
+    for (const l of landed) {
+      const k = (t - l.at) / 0.5;
+      if (k < 0 || k >= 1) continue;
+      const a0 = Math.PI / 2 - 0.34 - 0.2 * eo(k);
+      const a1 = Math.PI / 2 + 0.34 + 0.2 * eo(k);
+      out.push(`<path d="M${n(C + EPOCH_R * Math.cos(a1))} ${n(C + EPOCH_R * Math.sin(a1))}A${EPOCH_R} ${EPOCH_R} 0 0 0 ${n(C + EPOCH_R * Math.cos(a0))} ${n(C + EPOCH_R * Math.sin(a0))}" fill="none" stroke="${l.c}" stroke-width="2.4" stroke-linecap="round" stroke-opacity="${n2(1 - k)}"/>`);
+    }
+    return out.join("");
+  }
   out.push(
     glow,
     `<rect x="${C - 26}" y="${SLATE_Y - 9}" width="52" height="18" rx="4" fill="${th.panel}" stroke="${th.border}" stroke-width="1"/>`,
@@ -3159,12 +3170,12 @@ function renderLaneOrbit(view, t, o = {}) {
   const size = o.size ?? 240;
   const m = th.motion;
   const layout = orbitLayout(lanes2, ot, o.reduce, t, m);
-  const memo2 = /* @__PURE__ */ new Map();
+  const memo3 = /* @__PURE__ */ new Map();
   const layoutAt = (time) => {
-    if (!memo2.has(time)) memo2.set(time, orbitLayout(lanes2, time === t ? ot : time, o.reduce, time, m));
-    return memo2.get(time);
+    if (!memo3.has(time)) memo3.set(time, orbitLayout(lanes2, time === t ? ot : time, o.reduce, time, m));
+    return memo3.get(time);
   };
-  memo2.set(t, layout);
+  memo3.set(t, layout);
   const call = view?.call ?? {};
   const state = call.state ?? "idle";
   const subOrbs = Boolean(orbAdapter(o.orb, th).drawsPlanets);
@@ -3179,7 +3190,7 @@ function renderLaneOrbit(view, t, o = {}) {
   const planetData = subOrbs ? lanes2.map((l, i) => planetInfo(view ?? {}, l, seat(l, i), lanes2, ot, th, o, t, fx.tug.get(l.id), i, layout[i].split)) : void 0;
   const vh = o.compact ? VIEW : VIEW_H;
   const h = Math.round(size * vh / VIEW);
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes2.length} lane${lanes2.length === 1 ? "" : "s"}">` + frameMarks(view ?? {}, t, th, o, fx.landed) + tracks(lanes2, layout, th, followRetire) + (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : "") + voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at, fx: view?.fx, lanes: lanes2, ...subOrbs ? { planets: planetData, extent: VIEW, clear: Math.min(...Object.values(ORBIT_R)) } : {} }) + councilMarks(view ?? {}, t, th, o) + fx.under + planets + fx.over + "</svg>";
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes2.length} lane${lanes2.length === 1 ? "" : "s"}">` + frameMarks(view ?? {}, t, th, o, fx.landed) + tracks(lanes2, layout, th, followRetire) + (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : "") + voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : o.hero ? ORB * HERO : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at, fx: view?.fx, lanes: lanes2, ...subOrbs ? { planets: planetData, extent: VIEW, clear: Math.min(...Object.values(ORBIT_R)) } : {} }) + councilMarks(view ?? {}, t, th, o) + fx.under + planets + fx.over + "</svg>";
 }
 
 // src/rail.js
@@ -3879,10 +3890,10 @@ function blend(from, to, dt, ease, reduce) {
   });
   return out;
 }
-var memo = /* @__PURE__ */ new WeakMap();
+var memo2 = /* @__PURE__ */ new WeakMap();
 function positions(tl, t, L, name, ease, reduce) {
-  let m = memo.get(tl);
-  if (!m) memo.set(tl, m = {});
+  let m = memo2.get(tl);
+  if (!m) memo2.set(tl, m = {});
   const key2 = `${name}:${ease}:${reduce ? 1 : 0}`;
   if (!m[key2] || m[key2].n !== tl.snaps.length) m[key2] = { n: tl.snaps.length, starts: [/* @__PURE__ */ new Map()], layouts: [] };
   const c = m[key2];
@@ -3905,11 +3916,11 @@ function shownConfidence(c, t, flyAt, reduce) {
   if (!landed.length) return null;
   const conf = (list) => list.length === c.support.length ? c.confidence : combineConfidence(list.map((s) => s.confidence), list.some((s) => s.verified));
   const n3 = landed.length;
-  const target = conf(landed);
-  const prev = n3 > 1 ? conf(landed.slice(0, -1)) : target * 0.6;
+  const target2 = conf(landed);
+  const prev = n3 > 1 ? conf(landed.slice(0, -1)) : target2 * 0.6;
   const lastAt = flyAt(landed[n3 - 1], c.support.indexOf(landed[n3 - 1])) + FLY_S;
   const k = reduce ? 1 : io(clamp01((t - lastAt) / 0.44));
-  return prev + (target - prev) * k;
+  return prev + (target2 - prev) * k;
 }
 function dotsHtml(c, t, th, L, reduce, flyAt) {
   const out = [];
@@ -4104,7 +4115,7 @@ function renderVoiceSees(state, t, o = {}) {
   const step = o.tl ? readoutStep(o.tl, t) : { cur: readoutParts(readContext(state, { t })), prev: null, at: -Infinity };
   const ease = theme(o.theme).motion?.ease ?? 0.44;
   const k = step.prev && !o.reduce ? io(clamp01((t - step.at) / ease)) : 1;
-  const fade = (pick2, wrap) => k >= 1 || pick2(step.prev) === pick2(step.cur) ? wrap(pick2(step.cur), "") : wrap(pick2(step.prev), ` style="opacity:${n2(1 - k)}"`) + wrap(pick2(step.cur), ` style="opacity:${n2(k)}"`);
+  const fade = (pick2, wrap2) => k >= 1 || pick2(step.prev) === pick2(step.cur) ? wrap2(pick2(step.cur), "") : wrap2(pick2(step.prev), ` style="opacity:${n2(1 - k)}"`) + wrap2(pick2(step.cur), ` style="opacity:${n2(k)}"`);
   const xf = k < 1 ? " lk-vs-xf" : "";
   const body2 = open ? `<pre class="lk-vs-json${xf}">${fade((p) => p.lines, (s, st) => `<span class="lk-vs-layer"${st}>${s}</span>`)}</pre>` : "";
   const sum = `<span class="lk-vs-sum${xf}">${fade((p) => p.sum, (s, st) => `<span${st}>${esc(s)}</span>`)}</span>`;
@@ -4435,11 +4446,13 @@ function panelParts(view, t, o = {}) {
   const v2 = o.board === "v2" && view?.context;
   const railOpts = v2 ? { ...opts, noQuotes: true, topicAt: view.context.at(t).topics.at(-1)?.at ?? null } : opts;
   return {
-    orbit: renderLaneOrbit(view, t, opts),
+    // v2 (wide): the orb is the hero (a larger sphere inside its rings, no unlabelled slate: the board is right there)
+    orbit: renderLaneOrbit(view, t, v2 ? { ...opts, hero: true } : opts),
     call: renderCallLine(view, t, opts),
-    // v2: the 'What the voice sees' panel sits under the rail, so the board stays under the orb.
-    rail: renderLaneRail(view, t, railOpts) + (v2 ? renderVoiceSees(view.context.at(t), t, { ...opts, tl: view.context }) : ""),
-    feed: v2 ? renderContextBoard(view, t, { ...opts, wide: true, noDev: true }) : view?.feed ? renderBlackboardFeed(view.feed, t, { ...opts, lanes: view.lanes }) : ""
+    rail: renderLaneRail(view, t, railOpts),
+    // v2: the board sits under the lane rail (right column) with the 'What the voice sees' panel under it, so the
+    // orb column and the board column are about as tall as each other.
+    feed: v2 ? renderContextBoard(view, t, { ...opts, wide: true }) : view?.feed ? renderBlackboardFeed(view.feed, t, { ...opts, lanes: view.lanes }) : ""
   };
 }
 function renderLanesPanel(view, t, o = {}) {

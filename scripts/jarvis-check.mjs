@@ -215,13 +215,18 @@ try {
         }
         // each planet's spot in the WebGL frame is lit (the sub-orb is drawn there)
         const lit = pl.map(q => { let m = 0; for (let yy = -3; yy <= 3; yy++) for (let xx = -3; xx <= 3; xx++) { const px = Math.round(q.x + xx), py = Math.round(q.y + yy); if (px >= 0 && py >= 0 && px < W && py < W) m = Math.max(m, d[(py * W + px) * 4 + 3]) } return m })
-        return { state: g.dataset.orb, reaction: g.dataset.orbReaction, r: r / W * iw, planets: g.dataset.planets, subs: Number(g.dataset.subOrbs ?? 0), hits: hits.length, subOrbHits: svg.querySelectorAll('.lk-planet[data-planet="sub-orb"]').length, lit, bodies: svg.querySelectorAll('.lk-planet circle:not([fill-opacity="0"]), .lk-planet path, .lk-planet rect').length }
+        return { state: g.dataset.orb, reaction: g.dataset.orbReaction, lobes: Number(g.dataset.lobes ?? 0), r: r / W * iw, planets: g.dataset.planets, subs: Number(g.dataset.subOrbs ?? 0), hits: hits.length, subOrbHits: svg.querySelectorAll('.lk-planet[data-planet="sub-orb"]').length, lit, bodies: svg.querySelectorAll('.lk-planet circle:not([fill-opacity="0"]), .lk-planet path, .lk-planet rect').length }
       }))
     }
     await p.close()
     const idle = rows.filter(r => r.state === 'idle' && r.reaction === 'none').map(r => r.r).sort((a, b) => a - b)
     const idleR = idle[Math.floor(idle.length / 2)]
-    const max = rows.reduce((m, r) => (r.r > m.r ? r : m), rows[0])
+    // the blob itself (no birth / retire lobe on it): a lobe is a lane being born or taken back, and reaches out to the
+    // neck's distance by design, so it gets its own bound (it stays inside the innermost ring)
+    const bare = rows.filter(r => r.lobes === 0)
+    const max = bare.reduce((m, r) => (r.r > m.r ? r : m), bare[0])
+    const lobeMax = rows.filter(r => r.lobes > 0).reduce((m, r) => Math.max(m, r.r), 0)
+    check(lobeMax < 61.5, `${name}: a birth / retire lobe reaches the innermost ring at most (max ${lobeMax.toFixed(1)} units, ring 60, 1.5 units of measuring slack)`)
     check(idle.length > 3 && max.r / idleR <= 1.15, `${name}: the blob's on-screen radius stays <= 1.15x idle across ci-triage (max ${(max.r / idleR).toFixed(3)} at ${max.state}/${max.reaction}, idle ${idleR?.toFixed(1)} units)`)
     check(max.r < 60 - 6, `${name}: the blob never reaches the inner ring's sub-orbs (max radius ${max.r.toFixed(1)} units, ring 60)`)
     const withLanes = rows.filter(r => r.hits > 0)

@@ -47,9 +47,12 @@
 /* Board v2, wide: the orb is the hero with the context board under it; the state-only rail on the right. */
 @container (min-width: 561px) {
   .lk-panel[data-lk-board='v2'][data-lk-layout='wide'] .lk-grid {
-    grid-template-columns: minmax(440px, 1.25fr) minmax(0, 1fr); grid-template-rows: auto 1fr;
-    grid-template-areas: 'stage rail' 'feed rail';
+    grid-template-columns: minmax(360px, 1fr) minmax(0, 1.05fr); grid-template-rows: auto 1fr;
+    grid-template-areas: 'stage rail' 'stage feed';
   }
+  .lk-panel[data-lk-board='v2'][data-lk-layout='wide'] .lk-stage { align-self: center; }
+  /* the orb's ring already says EPOCH; the rail's chip would say it twice */
+  .lk-panel[data-lk-board='v2'][data-lk-layout='wide'] .lk-rail .lk-epoch { display: none; }
 }
 .lk-orbit-host { line-height: 0; }
 .lk-orbit, .lk-orb { display: block; max-width: 100%; height: auto; overflow: visible; }
