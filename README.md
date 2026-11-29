@@ -5,6 +5,14 @@ blackboard shows what the lanes know, and a council convenes when lanes disagree
 orb library (thinking-orbs, ice-orb or the Jarvis orb) and never restyles it. It ships 8 themes and a one-screen phone
 layout, and it drops into a plain-JS voice panel such as hermes-talk's Talk panel.
 
+<p align="center"><a href="https://github.com/kvnloo/lanes-kit/releases/download/v0.2.0/jarvis-lanes-12s-1080-design-language.mp4"><img src="docs/media/jarvis-lanes.gif" width="560" alt="Jarvis orb: lanes pinch off the orb like clay, orbit in mote bands, and are absorbed back"></a></p>
+
+| Context board, desktop | Context board, phone |
+|---|---|
+| <a href="https://github.com/kvnloo/lanes-kit/releases/download/v0.2.0/context-board-desktop-talk-1080p60.mp4"><img src="docs/media/context-board-desktop.gif" alt="Context board v2 on desktop"></a> | <a href="https://github.com/kvnloo/lanes-kit/releases/download/v0.2.0/context-board-phone-talk.mp4"><img src="docs/media/context-board-phone.gif" width="260" alt="Context board v2 on a phone"></a> |
+
+Click any preview for the full-quality MP4.
+
 | Desktop (dash) | Phone (canvas): before → after |
 |---|---|
 | ![dash theme](docs/media/theme-dash.jpg) | ![phone before and after](docs/media/phone-before-after.jpg) |
