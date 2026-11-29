@@ -173,17 +173,17 @@
 .lk-empty { padding: 0.6rem 0; font-size: 14px; color: var(--lk-muted); }
 
 /* ------------------------------------------------------------------ phone layout */
-/* One screen, top to bottom: status strip, orb, caption, lane chips, what we know; a bottom sheet holds
+/* One screen, top to bottom: status strip, orb, caption, findings, lane dock; a bottom sheet holds
    the history. mountLanesPanel switches to it under 560 px (data-lk-layout='phone'); give the panel a
    height (100dvh, or the host pane's) and the feed fills what is left. */
 .lk-panel[data-lk-layout='phone'] {
-  --lk-peek: 56px;
+  --lk-peek: 48px;
   --lk-pad: 16px;
   position: relative; overflow: hidden; overflow: clip;
   display: flex; flex-direction: column;
   padding: 0; height: 100%; min-height: 0;
 }
-.lk-phone { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px var(--lk-pad) calc(var(--lk-peek) + 6px); }
+.lk-phone { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px var(--lk-pad) calc(var(--lk-peek) + 8px); }
 .lk-phone > * { flex: none; min-width: 0; }
 .lk-phone > .lk-know-host { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 
@@ -216,13 +216,16 @@
 .lk-caption .lk-cap-lead .lk-micro { vertical-align: 0.3em; }
 .lk-caption .lk-caret { background: var(--lk-accent); }
 
-/* lane chips: one line each, two columns */
-.lk-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.lk-chips-empty { display: flex; align-items: center; gap: 10px; min-height: 38px; }
+/* Lane dock: one ruled group with quiet, individually tappable rows. */
+.lk-chips-host { border-top: 1px solid var(--lk-border); padding-top: 7px; }
+.lk-dock-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.lk-dock-head .lk-count { font-size: 12px; text-align: right; }
+.lk-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 8px; }
+.lk-chips-empty { display: flex; align-items: center; min-height: 32px; }
 .lk-chips-note { font-size: 14px; color: var(--lk-muted); }
 .lk-chip {
-  display: flex; align-items: center; gap: 8px; min-width: 0; height: 38px; margin: 0; padding: 0 10px 0 9px;
-  border: 1px solid var(--lk-border); border-radius: 999px; background: var(--lk-surface); color: var(--lk-fg);
+  display: flex; align-items: center; gap: 8px; min-width: 0; height: 42px; margin: 0; padding: 0 8px 0 3px;
+  border: 0; border-bottom: 1px solid var(--lk-border); border-radius: 0; background: none; color: var(--lk-fg);
   font: 500 14px/1 var(--lk-font); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
   transform-origin: 50% 50%;
 }
@@ -246,10 +249,11 @@
 .lk-know .lk-head { padding-bottom: 6px; }
 .lk-know .lk-count { font-size: 13px; text-align: right; }
 .lk-know-list {
-  list-style: none; margin: 0; padding: 0 0 4px; flex: 1 1 auto; min-height: 0; overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+  list-style: none; margin: 0; padding: 0 0 4px; flex: 1 1 auto; min-height: 0;
+  overflow: hidden auto; overscroll-behavior: contain;
 }
-.lk-know-item { position: relative; margin-top: 8px; padding: 8px 12px 9px; border: 1px solid var(--lk-border); border-left: 2px solid var(--lk-c); border-radius: var(--lk-radius); background-color: var(--lk-surface); }
+.lk-know-list:focus-visible { outline: 2px solid var(--lk-accent); outline-offset: -2px; }
+.lk-know-item { position: relative; margin-top: 8px; padding: 7px 11px; border: 1px solid var(--lk-border); border-left: 2px solid var(--lk-c); border-radius: var(--lk-radius); background-color: var(--lk-surface); }
 .lk-know-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .lk-know-head .lk-role { width: auto; flex: none; }
 .lk-know-head .lk-author { flex: 0 1 auto; font-size: 13px; }
@@ -284,10 +288,9 @@
 }
 .lk-sheet-peek {
   position: relative; flex: none; display: flex; align-items: center; gap: 10px; width: 100%; height: var(--lk-peek);
-  margin: 0; padding: 6px var(--lk-pad) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  margin: 0; padding: 0 var(--lk-pad); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.lk-grip { position: absolute; top: 7px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 4px; background: var(--lk-border); }
 .lk-sheet-title { flex: none; font-family: var(--lk-mono); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--lk-fg); }
 .lk-sheet-sum { flex: 1 1 auto; min-width: 0; font-size: 13px; color: var(--lk-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lk-chev { flex: none; display: inline-flex; width: 16px; height: 16px; color: var(--lk-muted); }

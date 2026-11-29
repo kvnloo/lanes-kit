@@ -188,10 +188,10 @@ export function mountLanesPanel(el, opts = {}) {
   let uiRaf = 0
   let fixed = null // a view supplied by render() (demo / film), else the store's
   let loop
-  // Phone orbit: as big as the screen allows (about 64% of the width, 28.5% of the height).
+  // Leave enough of the phone pane for the caption, newest finding and lane dock.
   let dims = { w: 390, h: 844 }
   const measure = () => { dims = { w: el.clientWidth || dims.w, h: el.clientHeight || dims.h } }
-  const orbFit = () => Math.round(Math.max(190, Math.min(270, dims.w * 0.64, dims.h * 0.285)))
+  const orbFit = () => Math.round(Math.max(164, Math.min(232, dims.w * 0.56, dims.h * 0.25)))
   function build() {
     measure()
     layout = pick()
@@ -211,7 +211,18 @@ export function mountLanesPanel(el, opts = {}) {
       host('orbit').innerHTML = p.orbit
       setHtml(host('caption'), p.caption, cache, 'caption')
       setHtml(host('chips'), p.chips, cache, 'chips')
-      setHtml(host('know'), p.know, cache, 'know')
+      const know = host('know')
+      if (cache.know !== p.know) {
+        // Keep the scroll container mounted while animated writes replace its rows.
+        const list = know.querySelector('.lk-know-list')
+        if (list && p.know.startsWith('<section class="lk-know"')) {
+          const next = document.createElement('template')
+          next.innerHTML = p.know
+          know.querySelector('.lk-count').textContent = next.content.querySelector('.lk-count').textContent
+          list.replaceChildren(...next.content.querySelector('.lk-know-list').childNodes)
+          cache.know = p.know
+        } else setHtml(know, p.know, cache, 'know')
+      }
       const peek = el.querySelector('.lk-sheet-peek')
       setHtml(peek, p.peek, cache, 'peek')
       peek.setAttribute('aria-expanded', String(p.sheet > 0.5))

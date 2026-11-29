@@ -19,6 +19,7 @@ import { THEME_NAMES } from '../dist/lanes-kit.js'
 const out = process.argv.slice(2).find(a => !a.startsWith('--')) ?? 'shots/phone'
 mkdirSync(out, { recursive: true })
 const VIEWPORTS = [{ width: 390, height: 844 }, { width: 360, height: 780 }]
+const layoutOnly = process.argv.includes('--layout-only')
 const server = await serve(0)
 const base = `http://127.0.0.1:${server.address().port}/demo/`
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {})
@@ -134,8 +135,42 @@ async function sheetJourney(page, tag) {
   }
 }
 
+async function readingJourney(vp) {
+  const page = await browser.newPage({ viewport: vp, isMobile: true, hasTouch: true })
+  try {
+    await page.goto(`${base}?capture&scenario=parallel-research&theme=dash&t=19.6`, { waitUntil: 'networkidle' })
+    const layout = await page.locator('.lk-phone').evaluate(el => {
+      const get = s => el.querySelector(s).getBoundingClientRect()
+      const first = get('.lk-know-item .lk-text')
+      const list = el.querySelector('.lk-know-list')
+      const bounds = list.getBoundingClientRect()
+      const dock = get('.lk-chips-host')
+      return { first: first.top, full: first.bottom <= bounds.bottom, boardBeforeDock: bounds.bottom <= dock.top,
+        aligned: Math.abs(bounds.left - dock.left) < 2 && Math.abs(bounds.right - dock.right) < 2,
+        dockLabel: !!el.querySelector('.lk-chips-host .lk-micro'), canScroll: list.scrollHeight > list.clientHeight && getComputedStyle(list).overflowY === 'auto' }
+    })
+    check(layout.first < vp.height / 2 + 20 && layout.full && layout.boardBeforeDock, `${vp.width}: newest finding fully readable before lanes ${JSON.stringify(layout)}`)
+    check(layout.dockLabel && layout.canScroll, `${vp.width}: labeled lanes and independently scrollable findings ${JSON.stringify(layout)}`)
+    check(layout.aligned, `${vp.width}: findings and lane dock share the same edges`)
+    if (layout.canScroll) {
+      const list = page.locator('.lk-know-list')
+      await list.focus()
+      await page.keyboard.press('End')
+      await page.waitForFunction(() => document.querySelector('.lk-know-list').scrollTop > 0, undefined, { timeout: 1200 })
+      check(await page.evaluate(() => scrollY === 0), `${vp.width}: finding scroll does not move page`)
+      const retained = await list.evaluate(el => {
+        el.scrollTop = 60
+        window.__lanesKit.seek(19.7)
+        return el.isConnected && el.scrollTop > 0 && document.activeElement === el
+      })
+      check(retained, `${vp.width}: findings keep scroll and focus across a scene update`)
+    }
+  } finally { await page.close() }
+}
+
 try {
-  for (const vp of VIEWPORTS) {
+  for (const vp of VIEWPORTS) await readingJourney(vp)
+  for (const vp of layoutOnly ? [] : VIEWPORTS) {
     for (const sc of Object.values(SCENARIOS)) {
       for (const themeName of THEME_NAMES) {
         const own = themeName === sc.theme
