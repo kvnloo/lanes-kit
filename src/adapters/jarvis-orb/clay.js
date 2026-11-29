@@ -34,11 +34,11 @@ const SPEED = 0.3
  *   w/z: radial spring (frequency, damping) · wa/za: angular spring · wob/zw: body wobble · into: retire draw-in
  */
 export const CLAY = Object.freeze({
-  fast: { grow: 0.3, neck: 0.15, e0: 1.5, v0: 7.5, w: 8.5, z: 5.3, wa: 4.6, za: 3.0, wob: 17, zw: 5.0, into: 0.6 },
-  small: { grow: 0.38, neck: 0.21, e0: 1.42, v0: 6.0, w: 7.2, z: 4.5, wa: 3.8, za: 2.6, wob: 15, zw: 4.4, into: 0.7 },
-  large: { grow: 0.42, neck: 0.27, e0: 1.3, v0: 4.6, w: 6.0, z: 3.7, wa: 3.1, za: 2.2, wob: 12, zw: 3.8, into: 0.8 },
-  council: { grow: 0.46, neck: 0.3, e0: 1.26, v0: 4.2, w: 5.6, z: 3.5, wa: 2.9, za: 2.1, wob: 11, zw: 3.6, into: 0.85 },
-  agent: { grow: 0.48, neck: 0.32, e0: 1.24, v0: 4.0, w: 5.4, z: 3.4, wa: 2.8, za: 2.0, wob: 10, zw: 3.4, into: 0.9 }
+  fast: { grow: 0.45, neck: 0.15, e0: 1.5, v0: 7.5, w: 8.5, z: 5.3, wa: 4.6, za: 3.0, wob: 17, zw: 5.0, into: 0.6 },
+  small: { grow: 0.53, neck: 0.21, e0: 1.42, v0: 6.0, w: 7.2, z: 4.5, wa: 3.8, za: 2.6, wob: 15, zw: 4.4, into: 0.7 },
+  large: { grow: 0.58, neck: 0.27, e0: 1.3, v0: 4.6, w: 6.0, z: 3.7, wa: 3.1, za: 2.2, wob: 12, zw: 3.8, into: 0.8 },
+  council: { grow: 0.62, neck: 0.3, e0: 1.26, v0: 4.2, w: 5.6, z: 3.5, wa: 2.9, za: 2.1, wob: 11, zw: 3.6, into: 0.85 },
+  agent: { grow: 0.64, neck: 0.32, e0: 1.24, v0: 4.0, w: 5.4, z: 3.4, wa: 2.8, za: 2.0, wob: 10, zw: 3.4, into: 0.9 }
 })
 const clayOf = role => CLAY[role] ?? CLAY.small
 
@@ -64,6 +64,8 @@ const STUB_TAU = 0.045
 const DENT = 0.065
 /** A retiring sub-orb's tendril: the stub played backwards, reaching out from the body over this long before the touch (s). */
 const REACH = 0.17
+/** ...and the tendril is fully out this long before the touch, so the last frames close the gap instead of popping a neck into it (s). */
+const LEAD = 0.07
 /** The draw-in's easing power: the sub-orb's radial (and the ring that follows it, see retireTrack) goes as x^DRAW. */
 export const DRAW = 2.4
 const RIPPLE = 0.028
@@ -189,10 +191,10 @@ export function lobeAt(tau, c, rb, rhS, Dsnap) {
     const nn = clamp01((tau - G) / N)
     // how far the tip has come out of the surface by the end of the bulge. The ease keeps a little speed at its end
     // (and the neck phase starts with some), so the tip never parks between bulge and neck.
-    const out = 2.0 * rhS * (0.6 * easeInOut(g) + 0.4 * g)
+    const out = 2.0 * rhS * (0.45 * easeInOut(g) + 0.55 * g)
     const rh = rhS * (0.7 + 0.3 * g)
     const e = 1 + (NECK_E - 1) * easeIn(nn)
-    const D = nn > 0 ? rb + rhS + (Dsnap - rb - rhS) * (0.35 * nn + 0.65 * easeIn(nn)) : rb + out - rh
+    const D = nn > 0 ? rb + rhS + (Dsnap - rb - rhS) * (0.22 * nn + 0.78 * easeIn(nn)) : rb + out - rh
     const rn = rh * (0.95 - 0.8 * Math.pow(nn, 1.6))
     return { snapped: false, D, rh, rn, e, Ab: out, kN: smooth(0.45, 1.0, g), cap: CAP * (0.82 + 0.18 * g) }
   }
@@ -259,11 +261,11 @@ export function clayPose(q, ctx) {
       // the body reaches for it: the stub of a birth played backwards (a tendril growing out toward the sub-orb),
       // so the neck is already there when they touch, not a frame later
       let reach = null
-      if (Tin - ra < REACH) {
+      if (Tin - ra < REACH + LEAD) {
         const rbR = bodyAt(d, t, ctx.scale, ctx.disp)
         // it points where the sub-orb is now and swings onto the touch direction as they meet (no jump at the hand-over)
-        const dReach = dirOf(aTouch + wrap(a - aTouch) * clamp01((Tin - ra) / REACH))
-        const S0 = stubAt(Tin - ra, rbR, Ds, rhS)
+        const dReach = dirOf(aTouch + wrap(a - aTouch) * clamp01((Tin - ra) / (REACH + LEAD)))
+        const S0 = stubAt(Math.max(0, Tin - ra - LEAD), rbR, Ds, rhS)
         reach = S0.L ? { ...lobeUniform(dReach, S0.L, ctx, null), m: S0.m } : null
       }
       return { lobe: reach, sub: { visible: true, x: px, y: py, r, e, axis: [vx / vl, vy / vl], hand, motes: [], wakeK: 1 - smooth(0, 0.5, x), field: { c: [px, py, 0], rot: { rotX: ctx.rotX, rotY: ctx.rotY }, scale: ctx.scale, rh: r } } }

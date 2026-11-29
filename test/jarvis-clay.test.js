@@ -221,7 +221,11 @@ test('polish pass 2: a retiring sub-orb is met by a reaching tendril (no neck po
   assert.ok(reach.filter(r => r.visible && r.m > 0).length >= 6, 'at least 6 frames of tendril while the sub-orb is still free')
   assert.ok(lastFree.m > 0 && lastFree.Ab > 0, 'the tendril is already out on the last free frame')
   const reachAb = reach.filter(r => r.visible && r.m > 0).map(r => r.Ab)
-  for (let i = 1; i < reachAb.length; i++) assert.ok(reachAb[i] >= reachAb[i - 1] - 1e-9, 'the tendril only grows toward the touch')
+  for (let i = 1; i < reachAb.length; i++) assert.ok(reachAb[i] >= reachAb[i - 1] - 0.004, 'the tendril only grows toward the touch (the body\'s own noise may move it a hair)')
+  // polish pass 3: the tendril is fully out a few frames before the touch, so the last step closes a gap that is already bridged
+  const bridged = reach.filter(r => r.visible && r.m > 0)
+  assert.ok(bridged.length >= 10, 'a longer reach (>= 10 free frames of tendril)')
+  assert.ok(Math.abs(bridged.at(-1).Ab - bridged.at(-3).Ab) < 0.02, 'the tendril has stopped growing by the last free frames: the hand-over adds no new neck')
   // the hand-over: the lobe's head is where the sub-orb was (the previous frame's sub-orb edge meets the tendril tip)
   const handOver = reach.find((r, i) => i > 0 && !r.visible && reach[i - 1].visible)
   assert.ok(handOver, 'hands over to the lobe')
@@ -261,6 +265,15 @@ test('polish pass 2: releases are spaced (>= SNAP_GAP) whatever each neck time, 
     }
     assert.ok(slowest > 0.0006, `${role}: never parks (slowest ${slowest.toFixed(4)} per frame)`)
   }
+})
+
+test('polish pass 3: the birth winds up for at least ~150 ms longer before the neck starts', () => {
+  // critics: the bulge before the neck was too short (f0096-f0102 read as parked). Old grows: fast .30, small .38, large .42.
+  assert.ok(CLAY.fast.grow >= 0.44 && CLAY.small.grow >= 0.52 && CLAY.large.grow >= 0.57)
+  // the neck's own onset is slow: the head centre moves less than a third of the way in the first 15% of the neck
+  const c = CLAY.small
+  const at = nn => lobeAt(c.grow + c.neck * nn, c, 0.8, 0.12, 0.8 + 0.12 * 2.2).D
+  assert.ok((at(0.15) - at(0)) / (at(1 - 1e-6) - at(0)) < 0.12)
 })
 
 test('reduced motion: no lobes, sub-orbs simply fade in at their seats', () => {
