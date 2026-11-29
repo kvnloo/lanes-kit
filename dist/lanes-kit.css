@@ -779,3 +779,56 @@
 .lk-root[data-lk-theme='synth'] .lk-call-state { font-size: 19px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--lk-cyan); text-shadow: 0 0 10px var(--lk-cyan); }
 .lk-root[data-lk-theme='synth'] .lk-head { border-bottom: 1px solid var(--lk-accent); box-shadow: 0 1px 8px -2px var(--lk-accent); }
 .lk-root.lk-panel[data-lk-theme='synth'] { border: 1px solid #5b2aa0; box-shadow: 0 0 0 1px rgba(255, 60, 172, 0.25), 0 0 40px rgba(255, 60, 172, 0.18); }
+
+/* generated from src/themes.js: motion personality and the hue per role ring / provider */
+.lk-root[data-lk-theme='jarvis'] {
+  --lk-motion-ease: 450ms;
+  --lk-motion-split: 1300ms;
+  --lk-motion-spring-decay: 7;
+  --lk-motion-spring-freq: 5;
+  --lk-motion-trail: 8;
+  --lk-motion-trail-dt: 55ms;
+  --lk-motion-pulse: 4;
+  --lk-role-fast: #7fe8c8;
+  --lk-role-small: #4fd4ee;
+  --lk-role-large: #a48bff;
+  --lk-role-council: #5aa8ff;
+  --lk-role-agent: #ffb47a;
+  --lk-provider-local: #7fe8c8;
+  --lk-provider-anthropic: #ffb47a;
+  --lk-provider-openai: #9ef0c6;
+  --lk-provider-google: #6fb2ff;
+  --lk-provider-groq: #ffd68a;
+  --lk-provider-opencode: #c2b0ff;
+  --lk-provider-multi: #4fd4ee;
+}
+/* lanes-kit theme: jarvis. Tokens and structure for .lk-root[data-lk-theme='jarvis']. Load after lanes-kit.base.css. */
+.lk-root[data-lk-theme='jarvis'] {
+  --lk-font: 'Inter', 'SF Pro Text', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --lk-display: 'Inter', 'SF Pro Display', ui-sans-serif, system-ui, sans-serif;
+  --lk-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+  --lk-bg: #000000; --lk-panel: rgba(120, 170, 255, 0.035); --lk-fg: #eef6fb; --lk-muted: #8a97ab;
+  --lk-border: rgba(140, 180, 230, 0.14); --lk-faint: #151a24; --lk-accent: #4fd4ee; --lk-cyan: #4fd4ee;
+  --lk-violet: #a48bff; --lk-mint: #7fe8c8;
+  --lk-ok: #7fe8c8; --lk-warn: #ffb47a; --lk-bad: #ff6a5c; --lk-info: #5aa8ff; --lk-lock: #a48bff;
+  --lk-radius: 12px;
+  background:
+    radial-gradient(55% 45% at 50% 34%, rgba(79, 212, 238, 0.07) 0%, rgba(164, 139, 255, 0.04) 45%, transparent 75%),
+    #000000;
+}
+.lk-root[data-lk-theme='jarvis'] { --lk-solid: #07080c; }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='jarvis'] .lk-top .lk-call-state { letter-spacing: 0.06em; }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='jarvis'] .lk-chip { border-color: rgba(140, 180, 230, 0.16); border-radius: 999px; background: rgba(120, 170, 255, 0.04); box-shadow: none; font-size: 13px; font-weight: 500; letter-spacing: 0; }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='jarvis'] .lk-chip-flash { box-shadow: 0 0 calc(var(--lk-flash) * 14px) color-mix(in srgb, var(--lk-tone) calc(var(--lk-flash) * 70%), transparent); }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='jarvis'] .lk-cap-lead { font-weight: 600; letter-spacing: 0; }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='jarvis'] .lk-know-item { border-radius: 12px; border-color: rgba(140, 180, 230, 0.12); box-shadow: none; }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='jarvis'] .lk-sheet { border-top: 1px solid rgba(164, 139, 255, 0.35); box-shadow: 0 -8px 30px rgba(79, 212, 238, 0.08); }
+/* jarvis: soft and quiet, so the orb is the only thing that glows. Pastel hairlines, an iridescent
+   (cyan -> violet -> mint) edge on the header and on each entry, rounded cards, sentence-case labels. */
+.lk-root[data-lk-theme='jarvis'] .lk-entry { border-color: rgba(140, 180, 230, 0.12); border-radius: 12px; box-shadow: inset 2px 0 0 -0.5px var(--lk-c); }
+.lk-root[data-lk-theme='jarvis'] .lk-pill { font-family: var(--lk-mono); letter-spacing: 0.02em; border-radius: 999px; }
+.lk-root[data-lk-theme='jarvis'] .lk-role, .lk-root[data-lk-theme='jarvis'] .lk-micro { font-family: var(--lk-mono); letter-spacing: 0.06em; }
+.lk-root[data-lk-theme='jarvis'] .lk-model { font-size: 16px; font-weight: 600; letter-spacing: 0.01em; }
+.lk-root[data-lk-theme='jarvis'] .lk-call-state { font-size: 18px; font-weight: 600; letter-spacing: 0.04em; background: linear-gradient(90deg, var(--lk-cyan), var(--lk-violet) 55%, var(--lk-mint)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lk-root[data-lk-theme='jarvis'] .lk-head { border-bottom: 1px solid transparent; border-image: linear-gradient(90deg, rgba(79, 212, 238, 0.4), rgba(164, 139, 255, 0.4), rgba(127, 232, 200, 0.3)) 1; }
+.lk-root.lk-panel[data-lk-theme='jarvis'] { border: 1px solid rgba(140, 180, 230, 0.14); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.8); }

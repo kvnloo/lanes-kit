@@ -43,11 +43,13 @@
   <script type="module">
     import { THEMES, mountLanesPanel } from '../dist/lanes-kit.js'
     import { SCENARIOS, STATES } from './scenarios.js'
+    import { chooseOrb, pairedTheme } from './orbs.js'
 
     const q = new URLSearchParams(location.search)
     const sc = q.has('state') ? STATES[q.get('state')] : q.get('scenario') === 'context-board' ? (await import('./context-board.js')).contextBoard : SCENARIOS[q.get('scenario')] ?? SCENARIOS['ci-triage']
     const boardName = q.get('board') ?? (sc.timeline ? 'v2' : 'v1')
-    const themeName = THEMES[q.get('theme')] ? q.get('theme') : sc.theme ?? 'talk'
+    const themeName = pairedTheme(q, THEMES, sc.theme)
+    const orb = await chooseOrb(q, themeName)
     const zoom = Number(q.get('zoom') ?? sc.zoom ?? 1.45)
     const w = Number(q.get('w') ?? Math.round((1920 - 110) / zoom))
     document.getElementById('world').dataset.world = themeName
@@ -56,7 +58,7 @@
     const el = document.getElementById('panel')
     el.style.setProperty('--w', w + 'px')
     if (q.get('ph')) el.style.minHeight = q.get('ph') + 'px'
-    const panel = mountLanesPanel(el, { theme: themeName, size: Number(q.get('size') ?? 360), reduce: false, max: Number(q.get('max') ?? 6), orb: q.get('orb') ?? undefined, board: boardName, dev: q.get('dev') === '1' })
+    const panel = mountLanesPanel(el, { theme: themeName, size: Number(q.get('size') ?? 360), reduce: false, max: Number(q.get('max') ?? 6), orb, board: boardName, dev: q.get('dev') === '1' })
     panel.seek(0)
     const cap = document.getElementById('caption')
     document.getElementById('kicker').textContent = q.has('state') ? `animation state · ${sc.title}` : sc.title

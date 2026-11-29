@@ -5,6 +5,8 @@
 export { ORB_MODE, ORB_STATES, STILL_STATES, orbAdapter, orbAdapters, orbMode, registerOrbAdapter, renderVoiceOrb, voiceOrbMarks } from './orb.js'
 export { thinkingOrbsAdapter } from './adapters/thinking-orbs.js'
 export { ICE_INPUT, iceOrbAdapter } from './adapters/ice-orb.js'
+export { jarvisVectorAdapter } from './adapters/jarvis-orb/adapter.js'
+export { MOOD_OF as JARVIS_MOOD } from './adapters/jarvis-orb/mood.js'
 export { EPOCH_R, ORB, ORBIT_R, PERIOD, LOOP, PLANET, SLATE_Y, SPLIT_S, VIEW, VIEW_H, angularSpeed, lanePeriod, laneSplit, orbitLayout, orbitRadius, renderLaneOrbit, trailPoint } from './orbit.js'
 export { TYPE_CPS, WORDS_PER_S, badges, laneRow, renderLaneRail, streamWords, typed } from './rail.js'
 export { chainOf, feedFrom, feedInit, feedReduce, supersededOf } from './feed.js'

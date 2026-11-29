@@ -10,7 +10,7 @@ import { THEME_NAMES, registerOrbAdapter, renderVoiceOrb } from '../dist/lanes-k
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
 const root = new URL('../', import.meta.url)
 
-test('every export-map target exists (themes/* expands to the seven theme files)', () => {
+test('every export-map target exists (themes/* expands to every theme file)', () => {
   for (const [key, target] of Object.entries(pkg.exports)) {
     const t = typeof target === 'string' ? target : target.import
     if (t.includes('*')) {
@@ -41,6 +41,11 @@ test('adapter entry points register into the core and draw their library unchang
   registerOrbAdapter('thinking-orbs-ext', thinkingOrbsAdapter)
   assert.equal(renderVoiceOrb('listening', 2, { orb: 'ice-orb-ext', size: 80 }), renderVoiceOrb('listening', 2, { orb: 'ice-orb', size: 80 }))
   assert.equal(renderVoiceOrb('thinking', 2, { orb: 'thinking-orbs-ext', size: 80 }), renderVoiceOrb('thinking', 2, { size: 80 }))
+  // jarvis-orb: three.js inlined, so it imports in node too; without WebGL it draws the same vectors as the core's build
+  const { jarvisOrbAdapter, jarvisRenderer } = await import('../dist/adapters/jarvis-orb.js')
+  registerOrbAdapter('jarvis-orb-ext', jarvisOrbAdapter)
+  assert.equal(jarvisRenderer(), 'vector')
+  assert.equal(renderVoiceOrb('thinking', 2, { orb: 'jarvis-orb-ext', size: 80, theme: 'jarvis' }).replace(/jv\d+x\d+/g, 'ID'), renderVoiceOrb('thinking', 2, { orb: 'jarvis-orb', size: 80, theme: 'jarvis' }).replace(/jv\d+x\d+/g, 'ID'))
 })
 
 test('dependencies: ice-orb from its GitHub repo pinned to a commit, thinking-orbs from npm', () => {
