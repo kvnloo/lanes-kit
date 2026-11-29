@@ -1,4 +1,4 @@
-/*! lanes-kit 0.1.0 | MIT | Kevin Rajan */
+/*! lanes-kit 0.2.0 | MIT | Kevin Rajan */
 /*
  * lanes-kit base styles: layout and components, theme-agnostic. Every selector is namespaced `.lk-`
  * (a plugin stylesheet loads into the host page). Themes live in themes/<name>.css: custom properties
