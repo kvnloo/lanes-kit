@@ -15,6 +15,7 @@
 import { cardKind, combineConfidence, contextBoard, isHeard, readContext, LEAD_ORDER } from './context.js'
 import { clamp01, esc, io, n2 } from './math.js'
 import { roleTint, theme } from './themes.js'
+import { CLAY, springTo } from './adapters/jarvis-orb/clay.js'
 
 /**
  * Card heights per kind (px). Text is one line per row, so heights are fixed and positions exact.
@@ -123,9 +124,16 @@ function dotsHtml(c, t, th, L, reduce, flyAt) {
     if (k < 1) {
       // In flight from its lane's chip, on a curve, shrinking as it arrives. --lk-fx/--lk-fy is the offset
       // from the dot's place to the chip: L.fly here, the measured one once a host places it (data-from).
-      const e = io(k)
+      const nat = Boolean(th.jarvis?.native)
+      // jarvis: launched like clay (the small clay's underdamped spring, overshooting its seat once), stretched along
+      // its velocity 1.45 -> 1 over the first 0.5 s, on an 18 px arc
+      const cl = CLAY.small
+      // (the last 20 % of the flight settles the overshoot onto the seat, so the hand-over to the landed dot does not jump)
+      const sp = springTo(k * FLY_S, cl.w, cl.z, cl.v0)
+      const e = nat ? sp + (1 - sp) * io(clamp01((k - 0.8) / 0.2)) : io(k)
       const [fx, fy] = L.fly
-      style.push(`--lk-fx:${fx}px`, `--lk-fy:${fy}px`, `--lk-r:${n2(1 - e)}`, `--lk-arc:${n2(26 * Math.sin(Math.PI * e))}px`, `--lk-s:${n2(1.5 - 0.5 * e)}`, `opacity:${n2(0.35 + 0.65 * Math.min(1, k * 3))}`)
+      style.push(`--lk-fx:${fx}px`, `--lk-fy:${fy}px`, `--lk-r:${n2(1 - e)}`, `--lk-arc:${n2((nat ? 18 : 26) * Math.sin(Math.PI * clamp01(e)))}px`, `--lk-s:${n2(1.5 - 0.5 * clamp01(e))}`, `opacity:${n2(0.35 + 0.65 * Math.min(1, k * 3))}`)
+      if (nat) style.push(`--lk-sx:${n2(1 + 0.45 * Math.pow(1 - clamp01((k * FLY_S) / 0.5), 1.5))}`)
       cls += ' lk-cb-fly'
     } else {
       const land = reduce ? 1 : clamp01((t - at - FLY_S) / 0.6)
@@ -237,6 +245,8 @@ export function renderContextBoard(view, t, o = {}) {
     if (pin > 0) styles.push(`--lk-glow:${n2(pin)}`)
     const speaking = c.speakingAt != null && c.speakingAt <= t && !isHeard(c)
     if (speaking) styles.push(`--lk-say:${n2(o.reduce ? 1 : 0.55 + 0.45 * Math.sin((t - c.speakingAt) * 3.4) ** 2)}`)
+    // jarvis: the iridescent hairline drifts at the orb's own speed (0.6 rad/s) and NEEDS YOU's surface layer breathes on sin 0.6 t
+    if (th.jarvis?.native) { const ph = (0.6 * t) / (2 * Math.PI); styles.push(`--jv-ph:${n2(ph - Math.floor(ph))}`, `--jv-br:${o.reduce ? 0 : n2(Math.sin(0.6 * t))}`) }
     cards.push(`<li class="lk-cb-card${flash > 0 ? ' lk-cb-hl' : ''}${glow > 0 || pin > 0 ? ' lk-cb-glow' : ''}${speaking ? ' lk-cb-say' : ''}" data-kind="${kind}" data-card="${esc(c.id)}" data-heard="${isHeard(c)}"${p.leave ? ' data-leaving' : ''} style="${styles.join(';')}">${inner}</li>`)
     if (!p.leave) bottom = Math.max(bottom, p.y + p.h)
   }

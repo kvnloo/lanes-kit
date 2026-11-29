@@ -19,6 +19,7 @@ import { laneRow, renderLaneRail, streamWords } from './rail.js'
 import { laneHue, roleTint, theme } from './themes.js'
 import { CB_LAYOUT, renderContextBoard } from './contextView.js'
 import { contextBoard } from './context.js'
+import { jarvisNative, laneDotHtml } from './jarvisDot.js'
 
 /** Container width (px) under which mountLanesPanel switches to the phone layout. */
 export const PHONE_MAX = 560
@@ -170,7 +171,8 @@ export function renderLaneChips(view, t, o = {}) {
     const style = [`--lk-c:${c}`, `--lk-rc:${rc}`, `--lk-tone:${g.tone}`, `opacity:${n2(k)}`, `transform:scale(${n2(0.86 + 0.14 * k)})`]
     if (flash > 0) style.push(`--lk-flash:${n2(flash)}`)
     chips.push(`<button type="button" class="lk-chip${flash > 0 ? ' lk-chip-flash' : ''}" data-lk-chip="${esc(lane.id)}" data-role="${esc(lane.role)}" data-state="${esc(lane.state ?? 'idle')}" aria-pressed="${focus === lane.id}" title="${esc(String(lane.role).toUpperCase())} · ${esc(lane.label ?? lane.id)} · ${esc(g.word)}" style="${style.join(';')}">` +
-      `<span class="lk-swatch" aria-hidden="true"><i></i></span><span class="lk-chip-name">${esc(shortLabel(lane))}</span>` +
+      // jarvis: the dot is the lane's sub-orb (driven by the same cues); the glyph stays as the accessible name only
+      `${jarvisNative(th) ? laneDotHtml(lane, view?.fx, t, th, o.reduce) : '<span class="lk-swatch" aria-hidden="true"><i></i></span>'}<span class="lk-chip-name">${esc(shortLabel(lane))}</span>` +
       `<span class="lk-chip-state" role="img" aria-label="${esc(g.word)}"><span class="lk-glyph-wrap"${spin}>${g.g}</span></span></button>`)
   }
   if (!chips.length) return `<div class="lk-chips lk-chips-empty"><span class="lk-micro">LANES</span><span class="lk-chips-note">${lanes.length ? 'All lanes done.' : 'No helper lanes yet.'}</span></div>`

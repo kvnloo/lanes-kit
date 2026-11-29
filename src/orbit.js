@@ -10,6 +10,7 @@ import { CATALOG } from './model.js'
 import { FX_DUR } from './fx.js'
 import { TAU, clamp01, eo, esc, io, lerp, mix, n, n2, prog, springK } from './math.js'
 import { laneHue, roleTint, theme } from './themes.js'
+import { STILL_T, absorbDr, breatheDr, conflictPush, dipoleLoops, epochDust, holdAngle, massOf, ringField, sag, streamlines, tauEase, viscous, wakeMarks } from './jarvisNative.js'
 
 /** Ring radius per role, in viewBox units (fast inner, agent outer). */
 export const ORBIT_R = Object.freeze({ fast: 60, small: 76, large: 92, council: 108, agent: 120 })
@@ -42,7 +43,8 @@ export const angularSpeed = role => TAU / lanePeriod(role)
 /** How far a lane has sprung out (0 in the orb, overshoots past 1 per the theme's spring, then 1); retire sinks it back. */
 export function laneSplit(lane, t, motion) {
   const m = motion ?? { split: SPLIT_S, decay: 6.5, freq: 9 }
-  let s = lane.since == null ? 1 : springK(prog(t, lane.since, lane.since + m.split), m.decay, m.freq)
+  // jarvis (motion.mass): a lane eases onto its ring like viscous clay, critically damped, no overshoot
+  let s = lane.since == null ? 1 : m.mass ? viscous(t - lane.since, tauEase(lane.role)) : springK(prog(t, lane.since, lane.since + m.split), m.decay, m.freq)
   if (lane.retiredAt != null) s *= 1 - io(prog(t, lane.retiredAt, lane.retiredAt + RETIRE_S))
   return s
 }
@@ -99,7 +101,8 @@ export function orbitLayout(lanes, t, reduce = false, splitT = t, motion) {
     let theta
     if (reduce) theta = (Math.PI * (k + 0.5)) / Math.max(1, total)
     else {
-      theta = Math.PI / 4 + (PHASE[lane.role] ?? 0) + offset + angularSpeed(lane.role) * laneClock(lane, t)
+      // jarvis (motion.mass): a stall is a step in the target speed, so the lane coasts omega * tau before it stops
+      theta = Math.PI / 4 + (PHASE[lane.role] ?? 0) + offset + (motion?.mass ? holdAngle(lane.role, angularSpeed(lane.role), t, lane.hold) : angularSpeed(lane.role) * laneClock(lane, t))
       if (lane.retiredAt != null) theta += Math.PI * io(prog(splitT, lane.retiredAt, lane.retiredAt + RETIRE_S))
     }
     k++
@@ -276,7 +279,7 @@ function planetMarks(lane, s, lanes, t, th, o, st, tug) {
 }
 
 /** 0..1: how hard a conflict pulls on this lane at t (until a verdict, a close or an epoch bump resolves it). */
-function conflictK(fx, id, t) {
+export function conflictK(fx, id, t) {
   let best = 0
   for (const f of fx) {
     if (f.kind !== 'conflict' || !f.target || (f.lane !== id && f.target !== id) || f.at > t) continue
@@ -288,7 +291,7 @@ function conflictK(fx, id, t) {
 }
 
 /** Seconds since the latest fx (at or before t, within `win` s) that `match`es, or null. */
-function lastAge(fx, t, match, win = 4) {
+export function lastAge(fx, t, match, win = 4) {
   let age = null
   for (const f of fx) if (f.at <= t && t - f.at < win && match(f)) age = age == null ? t - f.at : Math.min(age, t - f.at)
   return age
@@ -313,7 +316,7 @@ function planetInfo(view, lane, s, lanes, t, th, o, st, tug, i, raw = s.split) {
   const stalled = (lane.hold ?? []).some(([h0, h1]) => st >= h0 && (h1 == null || st < h1))
   const busy = lane.state === 'thinking'
   const wake = []
-  if (!s.parked && !lane.away && !o.reduce && !o.paused && !stalled) {
+  if (!s.parked && !lane.away && !o.reduce && !o.paused && !stalled && !o.nat) {
     const stretch = Math.sqrt(angularSpeed(lane.role) / angularSpeed('fast'))
     const count = Math.round(m.trail * (busy ? 1.6 : 1))
     for (let k = 1; k <= count; k++) wake.push(trailPoint(lane, lanes, t, k * m.trailDt * stretch, st, m))
@@ -331,12 +334,7 @@ function planetInfo(view, lane, s, lanes, t, th, o, st, tug, i, raw = s.split) {
     entry: lane.since != null ? entryTheta(lane, lanes, m) : s.theta, tug: [tug?.x ?? 0, tug?.y ?? 0],
     parked: Boolean(s.parked), away: Boolean(lane.away), blocked: lane.state === 'blocked', stalled,
     conflict: o.reduce ? 0 : conflictK(fx, lane.id, st),
-    ages: o.reduce ? {} : {
-      verify: lastAge(fx, st, f => f.kind === 'verify' && f.lane === lane.id),
-      correct: lastAge(fx, st, f => f.kind === 'correct' && (f.target ?? f.lane) === lane.id),
-      escalate: lastAge(fx, st, f => f.kind === 'escalate' && f.target === lane.id),
-      write: lane.pulseAt != null && st >= lane.pulseAt && st - lane.pulseAt < 4 ? st - lane.pulseAt : null
-    },
+    ages: o.reduce ? {} : laneAges(fx, lane, st),
     wake: wake.map(q => ({ x: q.x, y: q.y, split: q.split }))
   }
 }
@@ -349,6 +347,57 @@ function planetHit(lane, s, th, tug) {
   const y = C + s.y + (tug?.y ?? 0)
   const title = `<title>${esc(lane.role.toUpperCase())} · ${esc(lane.label ?? lane.id)} · ${esc(lane.state ?? 'idle')}</title>`
   return `<g class="lk-planet" data-lane="${esc(lane.id)}" data-state="${esc(s.parked ? 'failed' : lane.away ? 'away' : lane.state ?? 'idle')}" data-planet="sub-orb">${title}<circle cx="${n(x)}" cy="${n(y)}" r="${n(PLANET + 2)}" fill="${th.bg}" fill-opacity="0"/></g>`
+}
+
+/**
+ * Jarvis-native: the rings are density bands of the orb's own dust (same radii), brighter near their lanes. One path
+ * per bucket of motes; see jarvisNative.js ringField.
+ */
+function fieldTracks(lanes, layout, th, follow, t, o) {
+  const roles = [...new Set(lanes.map(l => l.role))]
+  return roles.map(role => {
+    const idx = layout.map((p, i) => ({ p, i })).filter(({ p }) => p.role === role)
+    const shares = idx.map(({ p, i }) => follow?.(i, p) ?? { k: Math.min(1, p.split), a: Math.min(1, p.split) })
+    const k = Math.max(...shares.map(s => s.k))
+    const a = Math.max(...shares.map(s => s.a))
+    if (k <= 0.003 || a <= 0.003) return ''
+    const thetas = idx.filter(({ p }) => !p.parked && p.split > 0.05).map(({ p }) => p.theta)
+    return `<g class="lk-track lk-field" data-ring="${role}">${ringField({ role, tint: roleTint(th, role), k, a, thetas, t: o.reduce ? STILL_T : t, C, R: orbitRadius(role) })}</g>`
+  }).join('')
+}
+
+/** Seconds since the last event that touched a lane (spin-up, state change, a write, a model change, a board event). */
+function idleOf(view, lane, t) {
+  let at = 0
+  const pick = x => { if (x != null && x <= t && x > at) at = x }
+  pick(lane.since); pick(lane.stateAt); pick(lane.pulseAt); pick(lane.textAt); pick(lane.modelAt)
+  for (const f of view.fx ?? []) if (f.at <= t && (f.lane === lane.id || f.target === lane.id)) pick(f.at)
+  return t - at
+}
+
+/**
+ * Jarvis-native gravity: an idle lane sags toward the orb (only after `sagAfter` s idle) and droops a little, the
+ * orb's breath reaches the rings, a write pulls the lane in and lets it go. Returns the seat with its ring / y moved.
+ */
+function lifted(view, lane, s, t, th, o) {
+  if (o.reduce || s.parked || lane.retiredAt != null) return s
+  const R = s.r
+  const idle = idleOf(view, lane, t)
+  const g = sag(lane.role, idle, R, th.motion.sagAfter)
+  const wAge = lane.pulseAt != null && t >= lane.pulseAt && t - lane.pulseAt < 4 ? t - lane.pulseAt : null
+  const dr = g.dr + breatheDr(R, t) + absorbDr(lane.role, R, wAge)
+  const rr = R + dr
+  return { ...s, x: rr * s.split * Math.sin(s.theta), y: rr * s.split * Math.cos(s.theta) + g.dy * s.split, r: rr }
+}
+
+/** Seconds since each board event that touches a lane (the orb's reactions read these). */
+export function laneAges(fx, lane, st) {
+  return {
+    verify: lastAge(fx, st, f => f.kind === 'verify' && f.lane === lane.id),
+    correct: lastAge(fx, st, f => f.kind === 'correct' && (f.target ?? f.lane) === lane.id),
+    escalate: lastAge(fx, st, f => f.kind === 'escalate' && f.target === lane.id),
+    write: lane.pulseAt != null && st >= lane.pulseAt && st - lane.pulseAt < 4 ? st - lane.pulseAt : null
+  }
 }
 
 /** The ring per role in use, fading in as its first lane springs out. */
@@ -416,6 +465,7 @@ function flight(th, path, a, dur, t, c, kind, voidAt) {
 function laneById(lanes, id) { return lanes.find(l => l.id === id) }
 
 function fxMarks(view, lanes, layoutAt, t, th, o) {
+  const nat = Boolean(o.nat)
   const fx = view.fx ?? []
   if (!fx.length || o.reduce) return { under: '', over: '', tug: new Map(), landed: [] }
   const under = []
@@ -539,6 +589,18 @@ function fxMarks(view, lanes, layoutAt, t, th, o) {
     const dx = q.x - p.x
     const dy = q.y - p.y
     const d = Math.hypot(dx, dy) || 1
+    if (nat) {
+      // like poles: the two lanes push apart along their axis, momentum-weighted; motes stream between them, bowing outward
+      const mi = massOf(laneById(lanes, f.lane)?.role)
+      const mj = massOf(laneById(lanes, f.target)?.role)
+      const cp = conflictPush(mi, mj, t - f.at, end - f.at)
+      tug.set(f.lane, { x: (-dx / d) * cp.di, y: (-dy / d) * cp.di })
+      tug.set(f.target, { x: (dx / d) * cp.dj, y: (dy / d) * cp.dj })
+      const pa = { x: p.x - (dx / d) * cp.di, y: p.y - (dy / d) * cp.di }
+      const qa = { x: q.x + (dx / d) * cp.dj, y: q.y + (dy / d) * cp.dj }
+      under.push(streamlines({ C, p: pa, q: qa, t, k, color: th.jarvis?.alertText ?? th.bad }))
+      continue
+    }
     const pull = 4.5 * k * (0.6 + 0.4 * Math.sin(t * 5))
     tug.set(f.lane, { x: (dx / d) * pull, y: (dy / d) * pull })
     tug.set(f.target, { x: (-dx / d) * pull, y: (-dy / d) * pull })
@@ -617,7 +679,8 @@ function councilMarks(view, t, th, o) {
   }
   const label = verdict ? 'VERDICT' : lastRound ? `ROUND ${lastRound.n} / ${lastRound.of ?? 3}` : 'CONVENING'
   // Compact (phone): the round shows in the status strip as real text, not as 6 px SVG type.
-  if (!o.compact) out.push(`<text x="${C}" y="${n(C + R + 17)}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="9" letter-spacing="1.2" fill="${tint}" opacity="${n2(appear)}">COUNCIL · ${label}</text>`)
+  const cfs = o.nat ? (14 * VIEW) / (o.px || 240) : 9
+  if (!o.compact) out.push(`<text x="${C}" y="${n(C + R + (o.nat ? 8 + cfs : 17))}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="${o.nat ? n2(cfs) : 9}" letter-spacing="${o.nat ? n2(cfs * 0.06) : 1.2}" fill="${tint}" opacity="${n2(appear)}">COUNCIL · ${label}</text>`)
   return `<g class="lk-council">${out.join('')}</g>`
 }
 
@@ -627,9 +690,12 @@ function frameMarks(view, t, th, o, landed) {
   const fx = view.fx ?? []
   const bump = [...fx].reverse().find(f => f.kind === 'bump' && f.at <= t)
   const flash = bump && !o.reduce ? 1 - clamp01((t - bump.at) / 0.9) : 0
-  out.push(`<circle class="lk-epoch-ring" cx="${C}" cy="${C}" r="${EPOCH_R}" fill="none" stroke="${mix(th.muted, th.warn, flash)}" stroke-width="${n(0.8 + 1.2 * flash)}" stroke-dasharray="1 3.5" stroke-opacity="${n2(0.4 + 0.5 * flash)}"/>`)
+  // jarvis-native: the epoch ring is dust (a bump flares it amber); its label is 14 px on screen (a lane's own scale)
+  const fs = o.nat ? (14 * VIEW) / (o.px || 240) : 9
+  if (o.nat) out.push(`<g class="lk-epoch-ring lk-field">${epochDust({ C, R: EPOCH_R, t: o.reduce ? STILL_T : t, flash, muted: th.muted, warn: th.warn })}</g>`)
+  else out.push(`<circle class="lk-epoch-ring" cx="${C}" cy="${C}" r="${EPOCH_R}" fill="none" stroke="${mix(th.muted, th.warn, flash)}" stroke-width="${n(0.8 + 1.2 * flash)}" stroke-dasharray="1 3.5" stroke-opacity="${n2(0.4 + 0.5 * flash)}"/>`)
   const epoch = Number(view.epoch ?? 0)
-  const lab = (e, op) => `<text x="${C}" y="${n(C - EPOCH_R - 4)}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="9" letter-spacing="1.4" fill="${th.muted}" opacity="${n2(op)}">EPOCH ${e}</text>`
+  const lab = (e, op) => `<text x="${C}" y="${n(C - EPOCH_R - 4)}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="${o.nat ? n2(fs) : 9}" letter-spacing="${o.nat ? n2(fs * 0.06) : 1.4}" fill="${th.muted}" opacity="${n2(op)}">EPOCH ${e}</text>`
   if (o.compact) {
     // Phone: no slate and no SVG labels (the epoch is a chip in the status strip). Packets fly down
     // out of the orbit toward the feed below it, and the ring's bottom arc glows as each one lands.
@@ -664,10 +730,34 @@ function frameMarks(view, t, th, o, landed) {
     }
     return out.join('')
   }
+  if (o.nat) {
+    const sw = 26 + fs * 1.2
+    const sh = 9 + fs * 0.4
+    out.push(glow,
+      `<rect x="${n(C - sw)}" y="${n(SLATE_Y - sh)}" width="${n(2 * sw)}" height="${n(2 * sh)}" rx="4" fill="${th.panel}" stroke="${th.border}" stroke-width="1"/>`,
+      `<text x="${C}" y="${n(SLATE_Y + fs * 0.35)}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="${n2(fs)}" letter-spacing="${n2(fs * 0.06)}" fill="${th.muted}">BOARD</text>`)
+    return out.join('')
+  }
   out.push(glow,
     `<rect x="${C - 26}" y="${SLATE_Y - 9}" width="52" height="18" rx="4" fill="${th.panel}" stroke="${th.border}" stroke-width="1"/>`,
     `<text x="${C}" y="${SLATE_Y + 3}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="8.5" letter-spacing="1.4" fill="${th.muted}">BOARD</text>`)
   return out.join('')
+}
+
+/** A lane's mote wake (jarvis-native): shed motes along its own path; a stalled lane stops emitting and the wake finishes in place. */
+function nativeWake(view, lane, s, lanes, ot, t, th) {
+  if (s.parked || lane.away || lane.state === 'blocked') return ''
+  const hold = (lane.hold ?? []).find(([h0, h1]) => t >= h0 && (h1 == null || t < h1))
+  const born = lane.since != null ? t - lane.since : null
+  const retire = lane.retiredAt != null && t >= lane.retiredAt ? Math.max(0, 1 - (t - lane.retiredAt) / 0.45) : 1
+  const arrive = born == null ? 1 : io(clamp01((born - 0.4) / 1.0))
+  const a = arrive * retire
+  if (a <= 0.003) return ''
+  return wakeMarks({
+    role: lane.role, tint: roleTint(th, lane.role), seed: `${lane.id}`, a, C,
+    stretch: lane.state === 'thinking' ? 1.6 : 1, shift: hold ? t - hold[0] : 0,
+    at: age => trailPoint(lane, lanes, ot, age, t, th.motion)
+  })
 }
 
 /**
@@ -692,7 +782,9 @@ export function renderLaneOrbit(view, t, o = {}) {
   // The layer seam: an orb adapter may draw the lanes itself (jarvis-orb draws them as its own sub-orbs); every
   // other adapter gets lanes-kit's planets in the theme's style.
   const subOrbs = Boolean(orbAdapter(o.orb, th).drawsPlanets)
-  const lo = subOrbs ? { ...o, subOrbs } : o
+  // jarvis design language (theme.jarvis.native): mote field, mote wakes, momentum / gravity, like-pole conflict
+  const nat = Boolean(subOrbs && th.jarvis?.native)
+  const lo = subOrbs ? { ...o, subOrbs, nat, px: size } : o
   // an adapter that draws its own retire (jarvis-orb's clay) also says how the retiring lane's track follows it in
   const retireTrack = subOrbs && !o.reduce ? orbAdapter(o.orb, th).retireTrack : null
   const clearR = Math.min(...Object.values(ORBIT_R))
@@ -702,16 +794,20 @@ export function renderLaneOrbit(view, t, o = {}) {
   const fx = fxMarks(view ?? {}, lanes, layoutAt, t, th, lo)
   // While a council sits, the council lane's planet unfolds into the seats (drawn by councilMarks).
   const seated = councilOpen(view ?? {}, t, o)
-  const seat = (l, i) => (l.role === 'council' && seated > 0 ? { ...layout[i], split: layout[i].split * (1 - seated) } : layout[i])
+  const layoutN = nat ? layout.map((s, i) => lifted(view ?? {}, lanes[i], s, t, th, o)) : layout
+  const seat = (l, i) => (l.role === 'council' && seated > 0 ? { ...layoutN[i], split: layoutN[i].split * (1 - seated) } : layoutN[i])
   const planets = lanes.map((l, i) => (subOrbs ? planetHit(l, seat(l, i), th, fx.tug.get(l.id)) : planetMarks(l, seat(l, i), lanes, ot, th, o, t, fx.tug.get(l.id)))).join('')
-  const planetData = subOrbs ? lanes.map((l, i) => planetInfo(view ?? {}, l, seat(l, i), lanes, ot, th, o, t, fx.tug.get(l.id), i, layout[i].split)) : undefined
+  const planetData = subOrbs ? lanes.map((l, i) => planetInfo(view ?? {}, l, seat(l, i), lanes, ot, th, lo, t, fx.tug.get(l.id), i, layout[i].split)) : undefined
   const vh = o.compact ? VIEW : VIEW_H
   const h = Math.round((size * vh) / VIEW)
   return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes.length} lane${lanes.length === 1 ? '' : 's'}">` +
-    frameMarks(view ?? {}, t, th, o, fx.landed) +
-    tracks(lanes, layout, th, followRetire) +
+    frameMarks(view ?? {}, t, th, lo, fx.landed) +
+    (nat ? fieldTracks(lanes, layout, th, followRetire, ot, o) : tracks(lanes, layout, th, followRetire)) +
+    // the orb's own field: sparse dipole loops (desktop only; a phone keeps the mote bands)
+    (nat && !o.compact && th.jarvis.loops !== false ? `<g class="lk-loops lk-field">${dipoleLoops({ C, t: ot, reduce: o.reduce })}</g>` : '') +
     (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : '') +
     voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : o.hero ? ORB * HERO : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at, fx: view?.fx, lanes, ...(subOrbs ? { planets: planetData, extent: VIEW, clear: Math.min(...Object.values(ORBIT_R)) } : {}) }) +
-    councilMarks(view ?? {}, t, th, o) +
+    (nat && !o.reduce && !o.paused ? `<g class="lk-wakes">${lanes.map((l, i) => nativeWake(view ?? {}, l, layout[i], lanes, ot, t, th)).join('')}</g>` : '') +
+    councilMarks(view ?? {}, t, th, lo) +
     fx.under + planets + fx.over + '</svg>'
 }

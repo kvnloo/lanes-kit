@@ -55,8 +55,8 @@ function inkColor(w, alpha, dark, tint) {
   const ramp = (c) => Math.round(dark ? c * (1 - w) : c + (255 - c) * w);
   return `rgba(${ramp(tint.r)},${ramp(tint.g)},${ramp(tint.b)},${alpha})`;
 }
-function paint(ctx, dots, dark, rMin = 0.3, tint) {
-  for (const d of dots) {
+function paint(ctx, dots2, dark, rMin = 0.3, tint) {
+  for (const d of dots2) {
     const alpha = d.a ?? 1;
     const w = Math.min(1, Math.max(0, d.white));
     ctx.fillStyle = inkColor(w, alpha, dark, tint);
@@ -77,9 +77,9 @@ function paintLines(ctx, lines, dark, tint) {
     ctx.stroke();
   }
 }
-function finalizeFrame(dots, lines, rMin = 0.3) {
+function finalizeFrame(dots2, lines, rMin = 0.3) {
   const visible = [];
-  for (const d of dots) {
+  for (const d of dots2) {
     if ((d.a ?? 1) < 0.02) continue;
     d.r = Math.max(rMin, d.r);
     visible.push(d);
@@ -240,13 +240,13 @@ var frameBraid = (size, t, o) => {
   const R = size / 2 * 0.76;
   const pt = makeProj(t * 0.4, 0.3, cx, cy, 1);
   const rs = radiusScale(size, o.rsPow ?? 0.6);
-  const dots = [];
+  const dots2 = [];
   const ghostN = o.ghostN ?? 150;
   for (let i = 0; i < ghostN; i++) {
     const d = fibDir(i, ghostN);
     const [px, py, z] = pt(d[0] * R, d[1] * R, d[2] * R);
     const depth = (z / R + 1) / 2;
-    dots.push({ x: px, y: py, z, r: 0.8 * rs, white: 0.78, a: 0.1 + 0.22 * depth });
+    dots2.push({ x: px, y: py, z, r: 0.8 * rs, white: 0.78, a: 0.1 + 0.22 * depth });
   }
   const strandN = o.strandN ?? 52;
   const turns = o.turns ?? 3;
@@ -261,7 +261,7 @@ var frameBraid = (size, t, o) => {
       const rr = surf * R * weave;
       const [px, py, zr] = pt(Math.cos(a) * rr, u * R * weave, Math.sin(a) * rr);
       const depth = (zr / R + 1) / 2;
-      dots.push({
+      dots2.push({
         x: px,
         y: py,
         z: zr,
@@ -271,7 +271,7 @@ var frameBraid = (size, t, o) => {
       });
     }
   }
-  return finalizeFrame(dots, [], o.rMin);
+  return finalizeFrame(dots2, [], o.rMin);
 };
 function solveCycle(time, count, slotDur, rest) {
   const cyc = 2 * count * slotDur + rest;
@@ -344,7 +344,7 @@ var frameGlobe = (size, t, o) => {
   const scan = t * (spin + (1.7 - spin) * (o.scanMul ?? 1));
   const rs = radiusScale(size, o.rsPow ?? 0.6);
   const dimBase = o.dimBase ?? 1;
-  const dots = [];
+  const dots2 = [];
   const latRings = o.latRings ?? 17;
   const lonDensity = o.lonDensity ?? 44;
   for (let li = 0; li <= latRings; li++) {
@@ -358,7 +358,7 @@ var frameGlobe = (size, t, o) => {
       const depth = (z + 1) / 2;
       const d = angleDelta(lon + t * spin, scan);
       const boost = Math.exp(-(d * d) / 0.18) * Math.max(0, z);
-      dots.push({
+      dots2.push({
         x: px,
         y: py,
         z,
@@ -369,7 +369,7 @@ var frameGlobe = (size, t, o) => {
       });
     }
   }
-  return finalizeFrame(dots, [], o.rMin);
+  return finalizeFrame(dots2, [], o.rMin);
 };
 var frameRubik = (size, t, o) => {
   const cx = size / 2;
@@ -380,7 +380,7 @@ var frameRubik = (size, t, o) => {
   const moveCount = o.moveCount ?? 14;
   const moves = makeMoves(moveCount);
   const sc = solveCycle(t, moveCount, 0.42, 1.2);
-  const dots = [];
+  const dots2 = [];
   const latRings = o.latRings ?? 15;
   const lonDensity = o.lonDensity ?? 40;
   for (let li = 0; li <= latRings; li++) {
@@ -393,7 +393,7 @@ var frameRubik = (size, t, o) => {
       const [x, y, z, inActive] = applyMoves([cosLat * Math.cos(lon), sinLat, cosLat * Math.sin(lon)], moves, sc);
       const [px, py, zr] = pt(x, y, z);
       const depth = (zr + 1) / 2;
-      dots.push({
+      dots2.push({
         x: px,
         y: py,
         z: zr,
@@ -402,7 +402,7 @@ var frameRubik = (size, t, o) => {
       });
     }
   }
-  return finalizeFrame(dots, [], o.rMin);
+  return finalizeFrame(dots2, [], o.rMin);
 };
 var frameWave = (size, t, o) => {
   const cx = size / 2;
@@ -410,7 +410,7 @@ var frameWave = (size, t, o) => {
   const R = size / 2 * 0.874;
   const pt = makeProj(t * 0.18, 0.38, cx, cy, 1);
   const rs = radiusScale(size, o.rsPow ?? 0.6);
-  const dots = [];
+  const dots2 = [];
   const rings = o.rings ?? 15;
   const lonDensity = o.lonDensity ?? 40;
   for (let ri = 0; ri <= rings; ri++) {
@@ -425,7 +425,7 @@ var frameWave = (size, t, o) => {
       const [px, py, z] = pt(cosLat * Math.cos(lon) * rr, sinLat * rr, cosLat * Math.sin(lon) * rr);
       const depth = (z / R + 1) / 2;
       const crest = Math.max(0, w);
-      dots.push({
+      dots2.push({
         x: px,
         y: py,
         z,
@@ -434,7 +434,7 @@ var frameWave = (size, t, o) => {
       });
     }
   }
-  return finalizeFrame(dots, [], o.rMin);
+  return finalizeFrame(dots2, [], o.rMin);
 };
 function smoothE(x) {
   return x * x * (3 - 2 * x);
@@ -516,7 +516,7 @@ var frameMorph = (size, t, o) => {
   const n3 = morphN(o.iconD ?? 1);
   const re = (o.rDot ?? 0.021) * 1.35 * sprd;
   const pulse = 1 + 0.02 * Math.sin(local * 3.1);
-  const dots = [];
+  const dots2 = [];
   const c2 = size / 2;
   let seg = 0;
   let acc = 0;
@@ -531,7 +531,7 @@ var frameMorph = (size, t, o) => {
     const f = L[seg] ? Math.min(1, (target2 - acc) / L[seg]) : 0;
     const x = (a[0] + (b[0] - a[0]) * f) * pulse;
     const y = (a[1] + (b[1] - a[1]) * f) * pulse;
-    dots.push({
+    dots2.push({
       x: c2 + x * size,
       y: c2 + y * size,
       z: 0,
@@ -539,7 +539,7 @@ var frameMorph = (size, t, o) => {
       white: 0.1
     });
   }
-  return finalizeFrame(dots, [], o.rMin);
+  return finalizeFrame(dots2, [], o.rMin);
 };
 var frameOrbits = (size, t, o) => {
   const cx = size / 2;
@@ -547,7 +547,7 @@ var frameOrbits = (size, t, o) => {
   const R = size / 2 * 0.82;
   const pt = makeProj(t * 0.12, 0.3, cx, cy, 1);
   const rs = radiusScale(size, o.rsPow ?? 0.6);
-  const dots = [];
+  const dots2 = [];
   const orbitN = o.orbitN ?? 12;
   const ghostN = o.ghostN ?? 40;
   const particles = o.particles ?? 3;
@@ -579,7 +579,7 @@ var frameOrbits = (size, t, o) => {
         (uz * Math.cos(a) + vz * Math.sin(a)) * ro
       );
       const depth = (z / ro + 1) / 2;
-      dots.push({
+      dots2.push({
         x: px,
         y: py,
         z,
@@ -596,7 +596,7 @@ var frameOrbits = (size, t, o) => {
         (uz * Math.cos(a) + vz * Math.sin(a)) * ro
       );
       const depth = (z / ro + 1) / 2;
-      dots.push({
+      dots2.push({
         x: px,
         y: py,
         z,
@@ -605,7 +605,7 @@ var frameOrbits = (size, t, o) => {
       });
     }
   }
-  return finalizeFrame(dots, [], o.rMin);
+  return finalizeFrame(dots2, [], o.rMin);
 };
 var frameRibbon = (size, t, o) => {
   const cx = size / 2;
@@ -615,13 +615,13 @@ var frameRibbon = (size, t, o) => {
   const camTilt = 0.3;
   const pt = makeProj(t * 0.1 * spin, camTilt, cx, cy, 1);
   const rs = radiusScale(size, o.rsPow ?? 0.6);
-  const dots = [];
+  const dots2 = [];
   const ghostN = o.ghostN ?? 150;
   for (let i = 0; i < ghostN; i++) {
     const d = fibDir(i, ghostN);
     const [px, py, z] = pt(d[0] * R, d[1] * R, d[2] * R);
     const depth = (z / R + 1) / 2;
-    dots.push({ x: px, y: py, z, r: 0.8 * rs, white: 0.78, a: 0.1 + 0.22 * depth });
+    dots2.push({ x: px, y: py, z, r: 0.8 * rs, white: 0.78, a: 0.1 + 0.22 * depth });
   }
   const ya = t * 0.24 * spin;
   const ta = o.faceOn ? -camTilt : 0.55 + 0.3 * Math.sin(t * 0.18) * spin;
@@ -654,7 +654,7 @@ var frameRibbon = (size, t, o) => {
       const rr = baseR * radial;
       const [px, py, zr] = pt(x / l * rr, y / l * rr, z / l * rr);
       const depth = (zr / R + 1) / 2;
-      dots.push({
+      dots2.push({
         x: px,
         y: py,
         z: zr,
@@ -664,7 +664,7 @@ var frameRibbon = (size, t, o) => {
       });
     }
   }
-  return finalizeFrame(dots, [], o.rMin);
+  return finalizeFrame(dots2, [], o.rMin);
 };
 var frameWeb = (size, t, o) => {
   const cx = size / 2;
@@ -686,7 +686,7 @@ var frameWeb = (size, t, o) => {
     nodes.push([x / l, y / l, z / l]);
   }
   const lines = [];
-  const dots = [];
+  const dots2 = [];
   for (let i = 0; i < nodeN; i++) {
     for (let j = i + 1; j < nodeN; j++) {
       const dx = nodes[i][0] - nodes[j][0];
@@ -712,7 +712,7 @@ var frameWeb = (size, t, o) => {
     const [px, py, z] = pt(nodes[i][0], nodes[i][1], nodes[i][2]);
     const depth = (z + 1) / 2;
     const pulse = 1 + 0.25 * Math.sin(t * 1.4 + i * 2.7);
-    dots.push({
+    dots2.push({
       x: px,
       y: py,
       z,
@@ -733,7 +733,7 @@ var frameWeb = (size, t, o) => {
     const l = Math.max(1e-6, Math.sqrt(x * x + y * y + z * z));
     const [px, py, zr] = pt(x / l, y / l, z / l);
     const depth = (zr + 1) / 2;
-    dots.push({
+    dots2.push({
       x: px,
       y: py,
       z: zr,
@@ -742,7 +742,7 @@ var frameWeb = (size, t, o) => {
       a: 0.5 + 0.5 * depth
     });
   }
-  return finalizeFrame(dots, lines, o.rMin);
+  return finalizeFrame(dots2, lines, o.rMin);
 };
 var MODE_FRAMES = {
   orbits: frameOrbits,
@@ -1848,10 +1848,10 @@ var aces = (v) => {
   return Math.max(0, Math.min(1, x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14)));
 };
 var raw = true;
-var toLin = (rgb) => raw ? rgb : rgb.map(lin);
-var out3 = (rgb) => raw ? rgb : rgb.map((v) => enc(aces(v)));
+var toLin = (rgb2) => raw ? rgb2 : rgb2.map(lin);
+var out3 = (rgb2) => raw ? rgb2 : rgb2.map((v) => enc(aces(v)));
 var byte = (v) => Math.round(Math.max(0, Math.min(1, v)) * 255);
-var css = (rgb) => "#" + rgb.map((v) => byte(v).toString(16).padStart(2, "0")).join("");
+var css = (rgb2) => "#" + rgb2.map((v) => byte(v).toString(16).padStart(2, "0")).join("");
 function rot(v, ax, ay) {
   let [x, y, z] = v;
   const x1 = x * Math.cos(ay) + z * Math.sin(ay);
@@ -2282,7 +2282,8 @@ var jarvis = {
   label: "Jarvis",
   blurb: "Black, with the Jarvis orb's cyan, violet and mint: soft pastel rules, unhurried motion, and the morphing iridescent orb as the voice.",
   orb: "jarvis-orb",
-  jarvis: { look: "demo" },
+  // native: the Jarvis design language (mote field, wakes, momentum, glass cards); alert is the orb's own contradiction rose
+  jarvis: { look: "demo", native: true, loops: true, alert: "#cc4466", alertText: "#ff8aa6" },
   bg: "#000000",
   panel: "#07080c",
   fg: "#eef6fb",
@@ -2304,7 +2305,8 @@ var jarvis = {
   trackDash: "1 6",
   trailStyle: "dots",
   track: 0.42,
-  motion: { split: 1.3, decay: 7, freq: 5, trail: 8, trailDt: 0.055, pulse: 4, ease: 0.45 }
+  // mass: lanes carry momentum, ease in like viscous clay and sag under gravity after sagAfter idle seconds
+  motion: { split: 1.3, decay: 7, freq: 5, trail: 8, trailDt: 0.055, pulse: 4, ease: 0.45, mass: true, sagAfter: 6 }
 };
 var THEMES = { talk, canvas, dash, glass, terminal, paper, synth, jarvis };
 var THEME_NAMES = Object.freeze(Object.keys(THEMES));
@@ -2560,6 +2562,220 @@ function fxFrom(reads) {
 }
 var liveFx = (fx, t, slack = 0) => (fx ?? []).filter((f) => f.at <= t && t - f.at <= (FX_DUR[f.kind] ?? 1) + slack);
 
+// src/jarvisNative.js
+var MASS = Object.freeze({ fast: 0.6, small: 1, large: 1.8, council: 3, agent: 3.4 });
+var massOf = (role) => MASS[role] ?? 1;
+var radFactor = (role) => Math.cbrt(massOf(role));
+var tauM = (role) => 0.1 + 0.22 * Math.sqrt(massOf(role));
+var tauEase = (role) => 0.18 + 0.07 * massOf(role);
+var viscous = (u, tau) => u <= 0 ? 0 : 1 - (1 + u / tau) * Math.exp(-u / tau);
+function holdAngle(role, omega, t, holds = []) {
+  const tau = tauM(role);
+  let a = omega * t;
+  const step = (at, d) => {
+    if (t > at) {
+      const s = t - at;
+      a += d * (s - tau * (1 - Math.exp(-s / tau)));
+    }
+  };
+  for (const [h0, h1] of holds) {
+    step(h0, -omega);
+    if (h1 != null) step(h1, omega);
+  }
+  return a;
+}
+var SAG = Object.freeze({ g: 0.035, tau: 2.5, cap: 0.42 * 16, droop: 0.9, after: 6 });
+function sag(role, idle, R, after = SAG.after) {
+  const k = 1 - Math.exp(-Math.max(0, idle - after) / SAG.tau);
+  const d = Math.min(SAG.cap, R * SAG.g * Math.sqrt(massOf(role)));
+  return { dr: -d * k, dy: SAG.droop * massOf(role) * k };
+}
+var breatheDr = (R, t) => -R * 0.4 * 0.025 * Math.sin(0.6 * t - Math.atan(0.6 * 0.547));
+var ABSORB = Object.freeze({ a: 0.08, tau: 0.28 });
+var absorbDr = (role, R, age) => age == null || age <= 0 ? 0 : -R * ABSORB.a / Math.sqrt(massOf(role)) * (age / ABSORB.tau) * Math.exp(1 - age / ABSORB.tau);
+var CONFLICT = Object.freeze({ D: 7, ramp: 0.45, wob: 0.25, hz: 9 });
+function conflictPush(mi, mj, age, end) {
+  const e = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+  const k = e(age / CONFLICT.ramp) * (1 - e((age - end) / CONFLICT.ramp));
+  const D = CONFLICT.D * k * (1 + CONFLICT.wob * Math.sin(CONFLICT.hz * age));
+  return { di: D * mj / (mi + mj), dj: D * mi / (mi + mj), k };
+}
+var WAKE = Object.freeze({
+  life: { fast: 0.95, small: 1.35, large: 1.9, council: 2.6, agent: 3 },
+  n: { fast: 16, small: 14, large: 12, council: 10, agent: 10 },
+  size: [3.2, 1.2],
+  a0: 0.9,
+  fadeP: 1.4,
+  inward: 0.05,
+  jitter: 1.6
+});
+var lerp3 = (a, b, k) => a + (b - a) * k;
+function wakeMote(role, k, seedU, seedV, stretch = 1) {
+  const L = (WAKE.life[role] ?? WAKE.life.small) * stretch;
+  const N = WAKE.n[role] ?? WAKE.n.small;
+  const age = (k + 0.5) / N * L;
+  const u = age / L;
+  return {
+    age,
+    u,
+    size: lerp3(WAKE.size[0], WAKE.size[1], u) * (0.85 + 0.3 * seedU) * (0.8 + 0.2 * radFactor(role)),
+    alpha: WAKE.a0 * Math.pow(1 - u, WAKE.fadeP),
+    jx: (seedU - 0.5) * 2 * WAKE.jitter * u,
+    jy: (seedV - 0.5) * 2 * WAKE.jitter * u,
+    pull: 1 - WAKE.inward * (1 - Math.exp(-age / 0.9))
+  };
+}
+var FIELD = Object.freeze({ n: { fast: 60, small: 76, large: 92, council: 108, agent: 124 }, sigmaR: 0.03, size: 1.5, alpha: 0.34, gather: 1.6, gatherSigma: 0.45, drift: 0.15 });
+var HOLO = "#8ee4ff";
+var GLOW = "#5bb8d4";
+var STILL_T2 = 3.1;
+function rng2(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = a + 1831565813 >>> 0;
+    let x = a;
+    x = Math.imul(x ^ x >>> 15, x | 1);
+    x ^= x + Math.imul(x ^ x >>> 7, x | 61);
+    return ((x ^ x >>> 14) >>> 0) / 4294967296;
+  };
+}
+var gauss = (r) => {
+  let s = 0;
+  for (let i = 0; i < 6; i++) s += r();
+  return (s - 3) / Math.sqrt(0.5) * 0.5;
+};
+var hashStr = (s) => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+};
+var wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+var motesCache = /* @__PURE__ */ new Map();
+function ringMotes(key2, count) {
+  const id = `${key2}:${count}`;
+  let m = motesCache.get(id);
+  if (!m) {
+    const r = rng2(hashStr(key2) ^ count);
+    m = Array.from({ length: count }, () => ({ phi: r() * TAU, g: gauss(r), spd: 0.1 + 0.3 * r(), sz: 0.7 + 0.6 * r(), al: 0.55 + 0.45 * r() }));
+    motesCache.set(id, m);
+  }
+  return m;
+}
+function dots(bucket, C0) {
+  const out = [];
+  for (const [key2, pts] of bucket) {
+    const [col, a, w] = key2.split("|");
+    out.push(`<path d="${pts.join("")}" stroke="${col}" stroke-opacity="${a}" stroke-width="${w}" stroke-linecap="round" fill="none"/>`);
+  }
+  return out.join("");
+}
+var put = (bucket, col, alpha, w, x, y) => {
+  const key2 = `${col}|${n2(Math.round(alpha * 14) / 14)}|${n2(Math.round(w * 4) / 4)}`;
+  let a = bucket.get(key2);
+  if (!a) bucket.set(key2, a = []);
+  a.push(`M${n(x)} ${n(y)}h0.01`);
+};
+function ringField(q) {
+  const N = FIELD.n[q.role] ?? FIELD.n.small;
+  const motes = ringMotes(q.role, N);
+  const bucket = /* @__PURE__ */ new Map();
+  const axis = 0.06 * q.t;
+  const base = mix(q.tint, GLOW, 0.5);
+  for (const m of motes) {
+    const phi = m.phi + m.spd * FIELD.drift * q.t;
+    const rr = q.R * q.k * (1 + FIELD.sigmaR * m.g) * (1 + 0.045 * Math.cos(2 * (phi - axis)));
+    let near = 0;
+    for (const th of q.thetas) near = Math.max(near, Math.exp(-(wrapA(phi - th) ** 2) / (2 * FIELD.gatherSigma ** 2)));
+    const gather = 1 + FIELD.gather * near;
+    const alpha = Math.min(0.92, FIELD.alpha * m.al * gather) * q.a;
+    if (alpha < 0.02) continue;
+    const col = near > 0.5 ? HOLO : near > 0.15 ? mix(base, HOLO, 0.5) : base;
+    put(bucket, col, alpha, FIELD.size * m.sz, q.C + rr * Math.sin(phi), q.C + rr * Math.cos(phi));
+  }
+  return dots(bucket);
+}
+function epochDust({ C: C2, R, t, flash, muted, warn }) {
+  const bucket = /* @__PURE__ */ new Map();
+  const motes = ringMotes("epoch", 92);
+  const col = mix(muted, warn, flash);
+  for (const m of motes) {
+    const phi = m.phi + m.spd * FIELD.drift * 0.5 * t;
+    const rr = R * (1 + 0.012 * m.g);
+    put(bucket, col, Math.min(0.9, 0.18 * m.al + 0.55 * flash * m.al), (1.1 + 0.9 * flash) * m.sz, C2 + rr * Math.sin(phi), C2 + rr * Math.cos(phi));
+  }
+  return dots(bucket);
+}
+function dipoleLoops({ C: C2, t, reduce }) {
+  const bucket = /* @__PURE__ */ new Map();
+  const T = reduce ? STILL_T2 : t;
+  const rot2 = 0.06 * T;
+  const smooth2 = (x) => {
+    const k = clamp01(x);
+    return k * k * (3 - 2 * k);
+  };
+  for (const a of [46, 58]) for (const side of [1, -1]) {
+    const motes = ringMotes(`loop${a}${side}`, 46);
+    motes.forEach((m, i) => {
+      const u = (i / 46 + 0.012 * m.spd * T + 0.02 * m.g) * TAU;
+      const lx = side * a * (1 + Math.cos(u));
+      const ly = a * Math.sin(u);
+      const r = Math.hypot(lx, ly);
+      const alpha = 0.16 * smooth2((r - 46) / 20) * m.al;
+      if (alpha < 0.012) return;
+      put(bucket, GLOW, alpha, 1.2 * m.sz, C2 + lx * Math.cos(rot2) - ly * Math.sin(rot2), C2 + lx * Math.sin(rot2) + ly * Math.cos(rot2));
+    });
+  }
+  return dots(bucket);
+}
+function wakeMarks(q) {
+  const N = WAKE.n[q.role] ?? WAKE.n.small;
+  const r = rng2(hashStr(`wake${q.seed}`));
+  const base = mix(GLOW, q.tint, 0.4);
+  const out = [];
+  for (let k = 0; k < N; k++) {
+    const su = r();
+    const sv = r();
+    const m = wakeMote(q.role, k, su, sv, q.stretch);
+    const age = m.age + q.shift;
+    const L = (WAKE.life[q.role] ?? WAKE.life.small) * q.stretch;
+    const u = age / L;
+    if (u >= 1) continue;
+    const alpha = WAKE.a0 * Math.pow(1 - u, WAKE.fadeP) * q.a;
+    if (alpha < 0.02) continue;
+    const p = q.at(m.age + q.shift);
+    const vis = clamp01(p.split * 1.6);
+    const pull = 1 - WAKE.inward * (1 - Math.exp(-age / 0.9));
+    const size = lerp3(WAKE.size[0], WAKE.size[1], u) * (0.85 + 0.3 * su) * (0.8 + 0.2 * radFactor(q.role));
+    const col = mix(base, HOLO, (1 - u) * 0.55);
+    out.push(`<circle cx="${n(q.C + p.x * pull + m.jx)}" cy="${n(q.C + p.y * pull + m.jy)}" r="${n2(size * 0.4)}" fill="${col}" fill-opacity="${n2(alpha * vis)}"/>`);
+  }
+  return out.join("");
+}
+function streamlines({ C: C2, p, q, t, k, color }) {
+  const dx = q.x - p.x;
+  const dy = q.y - p.y;
+  const d = Math.hypot(dx, dy) || 1;
+  let nx = -dy / d;
+  let ny = dx / d;
+  const mx = (p.x + q.x) / 2;
+  const my = (p.y + q.y) / 2;
+  if (nx * mx + ny * my < 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  const bow = Math.min(18, d * 0.18);
+  const out = [];
+  for (let j = 0; j < 14; j++) {
+    const u = (j / 14 + 0.3 * t) % 1;
+    const side = j % 2 ? 1 : 0.55;
+    const off = bow * side * Math.sin(Math.PI * u);
+    const x = p.x + dx * u + nx * off;
+    const y = p.y + dy * u + ny * off;
+    out.push(`<circle cx="${n(C2 + x)}" cy="${n(C2 + y)}" r="${n2(0.9 + 0.5 * Math.sin(Math.PI * u))}" fill="${color}" fill-opacity="${n2(0.8 * k * Math.sin(Math.PI * u))}"/>`);
+  }
+  return out.join("");
+}
+
 // src/orbit.js
 var ORBIT_R = Object.freeze({ fast: 60, small: 76, large: 92, council: 108, agent: 120 });
 var EPOCH_R = 132;
@@ -2581,7 +2797,7 @@ var lanePeriod = (role) => PERIOD[role] ?? PERIOD.small;
 var angularSpeed = (role) => TAU / lanePeriod(role);
 function laneSplit(lane, t, motion) {
   const m = motion ?? { split: SPLIT_S, decay: 6.5, freq: 9 };
-  let s = lane.since == null ? 1 : springK(prog(t, lane.since, lane.since + m.split), m.decay, m.freq);
+  let s = lane.since == null ? 1 : m.mass ? viscous(t - lane.since, tauEase(lane.role)) : springK(prog(t, lane.since, lane.since + m.split), m.decay, m.freq);
   if (lane.retiredAt != null) s *= 1 - io(prog(t, lane.retiredAt, lane.retiredAt + RETIRE_S));
   return s;
 }
@@ -2623,7 +2839,7 @@ function orbitLayout(lanes2, t, reduce = false, splitT = t, motion) {
     let theta;
     if (reduce) theta = Math.PI * (k + 0.5) / Math.max(1, total);
     else {
-      theta = Math.PI / 4 + (PHASE[lane.role] ?? 0) + offset + angularSpeed(lane.role) * laneClock(lane, t);
+      theta = Math.PI / 4 + (PHASE[lane.role] ?? 0) + offset + (motion?.mass ? holdAngle(lane.role, angularSpeed(lane.role), t, lane.hold) : angularSpeed(lane.role) * laneClock(lane, t));
       if (lane.retiredAt != null) theta += Math.PI * io(prog(splitT, lane.retiredAt, lane.retiredAt + RETIRE_S));
     }
     k++;
@@ -2805,7 +3021,7 @@ function planetInfo(view, lane, s, lanes2, t, th, o, st, tug, i, raw2 = s.split)
   const stalled = (lane.hold ?? []).some(([h0, h1]) => st >= h0 && (h1 == null || st < h1));
   const busy = lane.state === "thinking";
   const wake = [];
-  if (!s.parked && !lane.away && !o.reduce && !o.paused && !stalled) {
+  if (!s.parked && !lane.away && !o.reduce && !o.paused && !stalled && !o.nat) {
     const stretch = Math.sqrt(angularSpeed(lane.role) / angularSpeed("fast"));
     const count = Math.round(m.trail * (busy ? 1.6 : 1));
     for (let k = 1; k <= count; k++) wake.push(trailPoint(lane, lanes2, t, k * m.trailDt * stretch, st, m));
@@ -2840,12 +3056,7 @@ function planetInfo(view, lane, s, lanes2, t, th, o, st, tug, i, raw2 = s.split)
     blocked: lane.state === "blocked",
     stalled,
     conflict: o.reduce ? 0 : conflictK(fx, lane.id, st),
-    ages: o.reduce ? {} : {
-      verify: lastAge(fx, st, (f) => f.kind === "verify" && f.lane === lane.id),
-      correct: lastAge(fx, st, (f) => f.kind === "correct" && (f.target ?? f.lane) === lane.id),
-      escalate: lastAge(fx, st, (f) => f.kind === "escalate" && f.target === lane.id),
-      write: lane.pulseAt != null && st >= lane.pulseAt && st - lane.pulseAt < 4 ? st - lane.pulseAt : null
-    },
+    ages: o.reduce ? {} : laneAges(fx, lane, st),
     wake: wake.map((q) => ({ x: q.x, y: q.y, split: q.split }))
   };
 }
@@ -2856,6 +3067,49 @@ function planetHit(lane, s, th, tug) {
   const y = C + s.y + (tug?.y ?? 0);
   const title = `<title>${esc(lane.role.toUpperCase())} \xB7 ${esc(lane.label ?? lane.id)} \xB7 ${esc(lane.state ?? "idle")}</title>`;
   return `<g class="lk-planet" data-lane="${esc(lane.id)}" data-state="${esc(s.parked ? "failed" : lane.away ? "away" : lane.state ?? "idle")}" data-planet="sub-orb">${title}<circle cx="${n(x)}" cy="${n(y)}" r="${n(PLANET + 2)}" fill="${th.bg}" fill-opacity="0"/></g>`;
+}
+function fieldTracks(lanes2, layout, th, follow, t, o) {
+  const roles = [...new Set(lanes2.map((l) => l.role))];
+  return roles.map((role) => {
+    const idx = layout.map((p, i) => ({ p, i })).filter(({ p }) => p.role === role);
+    const shares = idx.map(({ p, i }) => follow?.(i, p) ?? { k: Math.min(1, p.split), a: Math.min(1, p.split) });
+    const k = Math.max(...shares.map((s) => s.k));
+    const a = Math.max(...shares.map((s) => s.a));
+    if (k <= 3e-3 || a <= 3e-3) return "";
+    const thetas = idx.filter(({ p }) => !p.parked && p.split > 0.05).map(({ p }) => p.theta);
+    return `<g class="lk-track lk-field" data-ring="${role}">${ringField({ role, tint: roleTint(th, role), k, a, thetas, t: o.reduce ? STILL_T2 : t, C, R: orbitRadius(role) })}</g>`;
+  }).join("");
+}
+function idleOf(view, lane, t) {
+  let at = 0;
+  const pick2 = (x) => {
+    if (x != null && x <= t && x > at) at = x;
+  };
+  pick2(lane.since);
+  pick2(lane.stateAt);
+  pick2(lane.pulseAt);
+  pick2(lane.textAt);
+  pick2(lane.modelAt);
+  for (const f of view.fx ?? []) if (f.at <= t && (f.lane === lane.id || f.target === lane.id)) pick2(f.at);
+  return t - at;
+}
+function lifted(view, lane, s, t, th, o) {
+  if (o.reduce || s.parked || lane.retiredAt != null) return s;
+  const R = s.r;
+  const idle = idleOf(view, lane, t);
+  const g = sag(lane.role, idle, R, th.motion.sagAfter);
+  const wAge = lane.pulseAt != null && t >= lane.pulseAt && t - lane.pulseAt < 4 ? t - lane.pulseAt : null;
+  const dr = g.dr + breatheDr(R, t) + absorbDr(lane.role, R, wAge);
+  const rr = R + dr;
+  return { ...s, x: rr * s.split * Math.sin(s.theta), y: rr * s.split * Math.cos(s.theta) + g.dy * s.split, r: rr };
+}
+function laneAges(fx, lane, st) {
+  return {
+    verify: lastAge(fx, st, (f) => f.kind === "verify" && f.lane === lane.id),
+    correct: lastAge(fx, st, (f) => f.kind === "correct" && (f.target ?? f.lane) === lane.id),
+    escalate: lastAge(fx, st, (f) => f.kind === "escalate" && f.target === lane.id),
+    write: lane.pulseAt != null && st >= lane.pulseAt && st - lane.pulseAt < 4 ? st - lane.pulseAt : null
+  };
 }
 function tracks(lanes2, layout, th, follow) {
   const roles = [...new Set(lanes2.map((l) => l.role))];
@@ -2912,6 +3166,7 @@ function laneById(lanes2, id) {
   return lanes2.find((l) => l.id === id);
 }
 function fxMarks(view, lanes2, layoutAt, t, th, o) {
+  const nat = Boolean(o.nat);
   const fx = view.fx ?? [];
   if (!fx.length || o.reduce) return { under: "", over: "", tug: /* @__PURE__ */ new Map(), landed: [] };
   const under = [];
@@ -3039,6 +3294,17 @@ function fxMarks(view, lanes2, layoutAt, t, th, o) {
     const dx = q.x - p.x;
     const dy = q.y - p.y;
     const d = Math.hypot(dx, dy) || 1;
+    if (nat) {
+      const mi = massOf(laneById(lanes2, f.lane)?.role);
+      const mj = massOf(laneById(lanes2, f.target)?.role);
+      const cp = conflictPush(mi, mj, t - f.at, end - f.at);
+      tug.set(f.lane, { x: -dx / d * cp.di, y: -dy / d * cp.di });
+      tug.set(f.target, { x: dx / d * cp.dj, y: dy / d * cp.dj });
+      const pa = { x: p.x - dx / d * cp.di, y: p.y - dy / d * cp.di };
+      const qa = { x: q.x + dx / d * cp.dj, y: q.y + dy / d * cp.dj };
+      under.push(streamlines({ C, p: pa, q: qa, t, k, color: th.jarvis?.alertText ?? th.bad }));
+      continue;
+    }
     const pull = 4.5 * k * (0.6 + 0.4 * Math.sin(t * 5));
     tug.set(f.lane, { x: dx / d * pull, y: dy / d * pull });
     tug.set(f.target, { x: -dx / d * pull, y: -dy / d * pull });
@@ -3116,7 +3382,8 @@ function councilMarks(view, t, th, o) {
     if (k > 0 && k < 1) out.push(`<circle cx="${C}" cy="${C}" r="${n(ORB * 0.5 + 10 * eo(k))}" fill="none" stroke="${th.ok}" stroke-width="2" stroke-opacity="${n2(1 - k)}"/>`);
   }
   const label = verdict ? "VERDICT" : lastRound ? `ROUND ${lastRound.n} / ${lastRound.of ?? 3}` : "CONVENING";
-  if (!o.compact) out.push(`<text x="${C}" y="${n(C + R + 17)}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="9" letter-spacing="1.2" fill="${tint}" opacity="${n2(appear)}">COUNCIL \xB7 ${label}</text>`);
+  const cfs = o.nat ? 14 * VIEW / (o.px || 240) : 9;
+  if (!o.compact) out.push(`<text x="${C}" y="${n(C + R + (o.nat ? 8 + cfs : 17))}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="${o.nat ? n2(cfs) : 9}" letter-spacing="${o.nat ? n2(cfs * 0.06) : 1.2}" fill="${tint}" opacity="${n2(appear)}">COUNCIL \xB7 ${label}</text>`);
   return `<g class="lk-council">${out.join("")}</g>`;
 }
 function frameMarks(view, t, th, o, landed) {
@@ -3124,9 +3391,11 @@ function frameMarks(view, t, th, o, landed) {
   const fx = view.fx ?? [];
   const bump = [...fx].reverse().find((f) => f.kind === "bump" && f.at <= t);
   const flash = bump && !o.reduce ? 1 - clamp01((t - bump.at) / 0.9) : 0;
-  out.push(`<circle class="lk-epoch-ring" cx="${C}" cy="${C}" r="${EPOCH_R}" fill="none" stroke="${mix(th.muted, th.warn, flash)}" stroke-width="${n(0.8 + 1.2 * flash)}" stroke-dasharray="1 3.5" stroke-opacity="${n2(0.4 + 0.5 * flash)}"/>`);
+  const fs = o.nat ? 14 * VIEW / (o.px || 240) : 9;
+  if (o.nat) out.push(`<g class="lk-epoch-ring lk-field">${epochDust({ C, R: EPOCH_R, t: o.reduce ? STILL_T2 : t, flash, muted: th.muted, warn: th.warn })}</g>`);
+  else out.push(`<circle class="lk-epoch-ring" cx="${C}" cy="${C}" r="${EPOCH_R}" fill="none" stroke="${mix(th.muted, th.warn, flash)}" stroke-width="${n(0.8 + 1.2 * flash)}" stroke-dasharray="1 3.5" stroke-opacity="${n2(0.4 + 0.5 * flash)}"/>`);
   const epoch = Number(view.epoch ?? 0);
-  const lab = (e, op) => `<text x="${C}" y="${n(C - EPOCH_R - 4)}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="9" letter-spacing="1.4" fill="${th.muted}" opacity="${n2(op)}">EPOCH ${e}</text>`;
+  const lab = (e, op) => `<text x="${C}" y="${n(C - EPOCH_R - 4)}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="${o.nat ? n2(fs) : 9}" letter-spacing="${o.nat ? n2(fs * 0.06) : 1.4}" fill="${th.muted}" opacity="${n2(op)}">EPOCH ${e}</text>`;
   if (o.compact) {
     for (const l of landed) {
       const k = (t - l.at) / 0.5;
@@ -3156,12 +3425,41 @@ function frameMarks(view, t, th, o, landed) {
     }
     return out.join("");
   }
+  if (o.nat) {
+    const sw = 26 + fs * 1.2;
+    const sh = 9 + fs * 0.4;
+    out.push(
+      glow,
+      `<rect x="${n(C - sw)}" y="${n(SLATE_Y - sh)}" width="${n(2 * sw)}" height="${n(2 * sh)}" rx="4" fill="${th.panel}" stroke="${th.border}" stroke-width="1"/>`,
+      `<text x="${C}" y="${n(SLATE_Y + fs * 0.35)}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="${n2(fs)}" letter-spacing="${n2(fs * 0.06)}" fill="${th.muted}">BOARD</text>`
+    );
+    return out.join("");
+  }
   out.push(
     glow,
     `<rect x="${C - 26}" y="${SLATE_Y - 9}" width="52" height="18" rx="4" fill="${th.panel}" stroke="${th.border}" stroke-width="1"/>`,
     `<text x="${C}" y="${SLATE_Y + 3}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="8.5" letter-spacing="1.4" fill="${th.muted}">BOARD</text>`
   );
   return out.join("");
+}
+function nativeWake(view, lane, s, lanes2, ot, t, th) {
+  if (s.parked || lane.away || lane.state === "blocked") return "";
+  const hold = (lane.hold ?? []).find(([h0, h1]) => t >= h0 && (h1 == null || t < h1));
+  const born = lane.since != null ? t - lane.since : null;
+  const retire = lane.retiredAt != null && t >= lane.retiredAt ? Math.max(0, 1 - (t - lane.retiredAt) / 0.45) : 1;
+  const arrive = born == null ? 1 : io(clamp01((born - 0.4) / 1));
+  const a = arrive * retire;
+  if (a <= 3e-3) return "";
+  return wakeMarks({
+    role: lane.role,
+    tint: roleTint(th, lane.role),
+    seed: `${lane.id}`,
+    a,
+    C,
+    stretch: lane.state === "thinking" ? 1.6 : 1,
+    shift: hold ? t - hold[0] : 0,
+    at: (age) => trailPoint(lane, lanes2, ot, age, t, th.motion)
+  });
 }
 function renderLaneOrbit(view, t, o = {}) {
   const th = theme(o.theme);
@@ -3179,19 +3477,73 @@ function renderLaneOrbit(view, t, o = {}) {
   const call = view?.call ?? {};
   const state = call.state ?? "idle";
   const subOrbs = Boolean(orbAdapter(o.orb, th).drawsPlanets);
-  const lo = subOrbs ? { ...o, subOrbs } : o;
+  const nat = Boolean(subOrbs && th.jarvis?.native);
+  const lo = subOrbs ? { ...o, subOrbs, nat, px: size } : o;
   const retireTrack2 = subOrbs && !o.reduce ? orbAdapter(o.orb, th).retireTrack : null;
   const clearR = Math.min(...Object.values(ORBIT_R));
   const followRetire = retireTrack2 ? (i, p) => lanes2[i].retiredAt != null && ot >= lanes2[i].retiredAt ? retireTrack2(p.role, ot - lanes2[i].retiredAt, orbitRadius(p.role), clearR) : null : null;
   const fx = fxMarks(view ?? {}, lanes2, layoutAt, t, th, lo);
   const seated = councilOpen(view ?? {}, t, o);
-  const seat = (l, i) => l.role === "council" && seated > 0 ? { ...layout[i], split: layout[i].split * (1 - seated) } : layout[i];
+  const layoutN = nat ? layout.map((s, i) => lifted(view ?? {}, lanes2[i], s, t, th, o)) : layout;
+  const seat = (l, i) => l.role === "council" && seated > 0 ? { ...layoutN[i], split: layoutN[i].split * (1 - seated) } : layoutN[i];
   const planets = lanes2.map((l, i) => subOrbs ? planetHit(l, seat(l, i), th, fx.tug.get(l.id)) : planetMarks(l, seat(l, i), lanes2, ot, th, o, t, fx.tug.get(l.id))).join("");
-  const planetData = subOrbs ? lanes2.map((l, i) => planetInfo(view ?? {}, l, seat(l, i), lanes2, ot, th, o, t, fx.tug.get(l.id), i, layout[i].split)) : void 0;
+  const planetData = subOrbs ? lanes2.map((l, i) => planetInfo(view ?? {}, l, seat(l, i), lanes2, ot, th, lo, t, fx.tug.get(l.id), i, layout[i].split)) : void 0;
   const vh = o.compact ? VIEW : VIEW_H;
   const h = Math.round(size * vh / VIEW);
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes2.length} lane${lanes2.length === 1 ? "" : "s"}">` + frameMarks(view ?? {}, t, th, o, fx.landed) + tracks(lanes2, layout, th, followRetire) + (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : "") + voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : o.hero ? ORB * HERO : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at, fx: view?.fx, lanes: lanes2, ...subOrbs ? { planets: planetData, extent: VIEW, clear: Math.min(...Object.values(ORBIT_R)) } : {} }) + councilMarks(view ?? {}, t, th, o) + fx.under + planets + fx.over + "</svg>";
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes2.length} lane${lanes2.length === 1 ? "" : "s"}">` + frameMarks(view ?? {}, t, th, lo, fx.landed) + (nat ? fieldTracks(lanes2, layout, th, followRetire, ot, o) : tracks(lanes2, layout, th, followRetire)) + // the orb's own field: sparse dipole loops (desktop only; a phone keeps the mote bands)
+  (nat && !o.compact && th.jarvis.loops !== false ? `<g class="lk-loops lk-field">${dipoleLoops({ C, t: ot, reduce: o.reduce })}</g>` : "") + (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : "") + voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : o.hero ? ORB * HERO : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at, fx: view?.fx, lanes: lanes2, ...subOrbs ? { planets: planetData, extent: VIEW, clear: Math.min(...Object.values(ORBIT_R)) } : {} }) + (nat && !o.reduce && !o.paused ? `<g class="lk-wakes">${lanes2.map((l, i) => nativeWake(view ?? {}, l, layout[i], lanes2, ot, t, th)).join("")}</g>` : "") + councilMarks(view ?? {}, t, th, lo) + fx.under + planets + fx.over + "</svg>";
 }
+
+// src/jarvisDot.js
+var rgb = (c) => c.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255)).join(" ");
+var jarvisNative = (th) => Boolean(th?.jarvis?.native);
+function laneDot(lane, fx, t, th, reduce = false) {
+  const stalled = (lane.hold ?? []).some(([h0, h1]) => t >= h0 && (h1 == null || t < h1));
+  const p = {
+    id: lane.id,
+    i: 0,
+    role: lane.role,
+    tint: parseInt(roleTint(th, lane.role).slice(1), 16),
+    x: 0,
+    y: 0,
+    split: 1,
+    a: 1,
+    t,
+    state: lane.state ?? "idle",
+    prevState: lane.prevState ?? null,
+    stateAt: lane.stateAt ?? null,
+    born: null,
+    retiring: false,
+    parked: lane.state === "failed" && !(lane.hold ?? []).length,
+    away: Boolean(lane.away),
+    blocked: lane.state === "blocked",
+    stalled,
+    wake: [],
+    conflict: reduce ? 0 : conflictK(fx ?? [], lane.id, t),
+    ages: reduce ? {} : laneAges(fx ?? [], lane, t)
+  };
+  const s = subOrbOf(p, lookOf(th));
+  const amp = Math.max(0, Math.min(1.6, s.displacement / 0.06 - 1 + 0.35 * (1 - s.cue.grey)));
+  const wob = !reduce && amp > 0.08 && s.cue.grey < 0.5;
+  const ph = 2 * Math.PI * t / 6.3;
+  const wx = wob ? 0.07 * amp * Math.sin(ph) : 0;
+  const wy = wob ? 0.05 * amp * Math.sin(ph + 1.1) : 0;
+  const style = [
+    `--jd-c1:${rgb(s.color1)}`,
+    `--jd-c2:${rgb(s.color2)}`,
+    `--jd-gc:${rgb(s.glowColor)}`,
+    `--jd-g:${n2(Math.max(0, s.glow - 0.1))}`,
+    `--jd-al:${n2(s.alertMix)}`,
+    `--jd-a:${n2(s.alpha)}`,
+    `--jd-wx:${n2(wx)}`,
+    `--jd-wy:${n2(wy)}`
+  ].join(";");
+  return { style, wob };
+}
+var laneDotHtml = (lane, fx, t, th, reduce) => {
+  const d = laneDot(lane, fx, t, th, reduce);
+  return `<span class="lk-jdot" aria-hidden="true"${d.wob ? ' data-wob="1"' : ""} style="${d.style}"></span>`;
+};
 
 // src/rail.js
 var BILL = { free: "FREE", subscription: "SUB", paid: "PAID" };
@@ -3296,11 +3648,12 @@ function laneRow(lane, t, o = {}, lanes2 = []) {
   const prog2 = lane.progress != null ? `<div class="lk-progress" role="progressbar" aria-valuenow="${Math.round(lane.progress * 100)}"><i style="width:${(clamp01(lane.progress) * 100).toFixed(1)}%"></i></div>` : "";
   const collapse = exit < 1 ? `;max-height:${(exit * 140).toFixed(1)}px;overflow:hidden` : "";
   const style = `--lk-c:${c};--lk-rc:${rc};opacity:${n2(rk)};transform:translateX(${n2((1 - rk) * (exit < 1 ? -18 : 18))}px)${collapse}`;
-  return `<li class="lk-row" data-lane="${esc(lane.id)}" data-role="${lane.role}" data-state="${esc(lane.state)}" style="${style}"><div class="lk-row-head"><span class="lk-swatch" aria-hidden="true"><i></i></span><span class="lk-role">${lane.role.toUpperCase()}</span>` + modelHtml(lane, t, th, o) + (badges(lane).length ? `<span class="lk-badges">${badges(lane).map(badgeHtml).join("")}</span>` : "") + pillHtml(lane, t, th, o) + "</div>" + words + prog2 + noteHtml(lane, t, th, o, lanes2) + "</li>";
+  return `<li class="lk-row" data-lane="${esc(lane.id)}" data-role="${lane.role}" data-state="${esc(lane.state)}" style="${style}"><div class="lk-row-head">${jarvisNative(th) ? laneDotHtml(lane, o.fx, t, th, o.reduce) : '<span class="lk-swatch" aria-hidden="true"><i></i></span>'}<span class="lk-role">${lane.role.toUpperCase()}</span>` + modelHtml(lane, t, th, o) + (badges(lane).length ? `<span class="lk-badges">${badges(lane).map(badgeHtml).join("")}</span>` : "") + pillHtml(lane, t, th, o) + "</div>" + words + prog2 + noteHtml(lane, t, th, o, lanes2) + "</li>";
 }
 function renderLaneRail(view, t, o = {}) {
   const lanes2 = view?.lanes ?? [];
-  const rows = lanes2.map((l) => laneRow(l, t, o, lanes2)).join("");
+  const ro = jarvisNative(theme(o.theme)) ? { ...o, fx: view?.fx ?? [] } : o;
+  const rows = lanes2.map((l) => laneRow(l, t, ro, lanes2)).join("");
   const active = lanes2.filter((l) => l.state !== "retired").length;
   const live = lanes2.filter((l) => l.state === "thinking" || l.state === "retrying").length;
   const count = lanes2.length ? `${active} lane${active === 1 ? "" : "s"}${live ? ` \xB7 ${live} thinking` : ""}` : "no lanes yet";
@@ -3932,9 +4285,13 @@ function dotsHtml(c, t, th, L, reduce, flyAt) {
     const style = [`--lk-dc:${col}`];
     let cls = "lk-cb-dot";
     if (k < 1) {
-      const e = io(k);
+      const nat = Boolean(th.jarvis?.native);
+      const cl = CLAY.small;
+      const sp = springTo(k * FLY_S, cl.w, cl.z, cl.v0);
+      const e = nat ? sp + (1 - sp) * io(clamp01((k - 0.8) / 0.2)) : io(k);
       const [fx, fy] = L.fly;
-      style.push(`--lk-fx:${fx}px`, `--lk-fy:${fy}px`, `--lk-r:${n2(1 - e)}`, `--lk-arc:${n2(26 * Math.sin(Math.PI * e))}px`, `--lk-s:${n2(1.5 - 0.5 * e)}`, `opacity:${n2(0.35 + 0.65 * Math.min(1, k * 3))}`);
+      style.push(`--lk-fx:${fx}px`, `--lk-fy:${fy}px`, `--lk-r:${n2(1 - e)}`, `--lk-arc:${n2((nat ? 18 : 26) * Math.sin(Math.PI * clamp01(e)))}px`, `--lk-s:${n2(1.5 - 0.5 * clamp01(e))}`, `opacity:${n2(0.35 + 0.65 * Math.min(1, k * 3))}`);
+      if (nat) style.push(`--lk-sx:${n2(1 + 0.45 * Math.pow(1 - clamp01(k * FLY_S / 0.5), 1.5))}`);
       cls += " lk-cb-fly";
     } else {
       const land = reduce ? 1 : clamp01((t - at - FLY_S) / 0.6);
@@ -3974,8 +4331,8 @@ function cardInner(c, kind, t, th, L, o, flyAt) {
   const vk = verified ? reduce ? 1 : clamp01((t - vAt) / 0.4) : 0;
   const check = verified && vk > 0 ? `<span class="lk-cb-verified" title="verified" style="opacity:${n2(Math.min(1, vk * 2))}">${CHECK2(vk)}</span>` : "";
   const tag = kind === "needs" ? "NEEDS YOU" : kind === "changed" ? "CHANGED" : String(c.tag ?? c.label ?? "").toUpperCase();
-  const dots = c.needs ? "" : `<span class="lk-cb-dots">${dotsHtml(c, t, th, L, reduce, flyAt)}</span>`;
-  const head = `<div class="lk-cb-row lk-cb-head">${mark}<span class="lk-cb-tag">${esc(tag)}</span><span class="lk-cb-end">${check}${dots}${confHtml}</span></div>`;
+  const dots2 = c.needs ? "" : `<span class="lk-cb-dots">${dotsHtml(c, t, th, L, reduce, flyAt)}</span>`;
+  const head = `<div class="lk-cb-row lk-cb-head">${mark}<span class="lk-cb-tag">${esc(tag)}</span><span class="lk-cb-end">${check}${dots2}${confHtml}</span></div>`;
   if (kind === "needs") {
     const acts = (c.needs.actions ?? []).map((a, i) => `<button type="button" class="lk-cb-act${i === 0 ? " lk-cb-primary" : ""}" data-lk-act="${esc(a)}">${esc(a)}</button>`).join("");
     return head + `<div class="lk-cb-row lk-cb-ask"><span class="lk-cb-claim">${esc(c.text)}</span><span class="lk-cb-acts">${acts}</span></div>`;
@@ -4032,6 +4389,10 @@ function renderContextBoard(view, t, o = {}) {
     if (pin > 0) styles.push(`--lk-glow:${n2(pin)}`);
     const speaking = c.speakingAt != null && c.speakingAt <= t && !isHeard(c);
     if (speaking) styles.push(`--lk-say:${n2(o.reduce ? 1 : 0.55 + 0.45 * Math.sin((t - c.speakingAt) * 3.4) ** 2)}`);
+    if (th.jarvis?.native) {
+      const ph = 0.6 * t / (2 * Math.PI);
+      styles.push(`--jv-ph:${n2(ph - Math.floor(ph))}`, `--jv-br:${o.reduce ? 0 : n2(Math.sin(0.6 * t))}`);
+    }
     cards.push(`<li class="lk-cb-card${flash > 0 ? " lk-cb-hl" : ""}${glow > 0 || pin > 0 ? " lk-cb-glow" : ""}${speaking ? " lk-cb-say" : ""}" data-kind="${kind}" data-card="${esc(c.id)}" data-heard="${isHeard(c)}"${p.leave ? " data-leaving" : ""} style="${styles.join(";")}">${inner}</li>`);
     if (!p.leave) bottom = Math.max(bottom, p.y + p.h);
   }
@@ -4255,7 +4616,7 @@ function renderLaneChips(view, t, o = {}) {
     const spin = g.spin && !o.reduce ? ` style="transform:rotate(${Math.round(t * 300 % 360)}deg)"` : "";
     const style = [`--lk-c:${c}`, `--lk-rc:${rc}`, `--lk-tone:${g.tone}`, `opacity:${n2(k)}`, `transform:scale(${n2(0.86 + 0.14 * k)})`];
     if (flash > 0) style.push(`--lk-flash:${n2(flash)}`);
-    chips.push(`<button type="button" class="lk-chip${flash > 0 ? " lk-chip-flash" : ""}" data-lk-chip="${esc(lane.id)}" data-role="${esc(lane.role)}" data-state="${esc(lane.state ?? "idle")}" aria-pressed="${focus === lane.id}" title="${esc(String(lane.role).toUpperCase())} \xB7 ${esc(lane.label ?? lane.id)} \xB7 ${esc(g.word)}" style="${style.join(";")}"><span class="lk-swatch" aria-hidden="true"><i></i></span><span class="lk-chip-name">${esc(shortLabel(lane))}</span><span class="lk-chip-state" role="img" aria-label="${esc(g.word)}"><span class="lk-glyph-wrap"${spin}>${g.g}</span></span></button>`);
+    chips.push(`<button type="button" class="lk-chip${flash > 0 ? " lk-chip-flash" : ""}" data-lk-chip="${esc(lane.id)}" data-role="${esc(lane.role)}" data-state="${esc(lane.state ?? "idle")}" aria-pressed="${focus === lane.id}" title="${esc(String(lane.role).toUpperCase())} \xB7 ${esc(lane.label ?? lane.id)} \xB7 ${esc(g.word)}" style="${style.join(";")}">${jarvisNative(th) ? laneDotHtml(lane, view?.fx, t, th, o.reduce) : '<span class="lk-swatch" aria-hidden="true"><i></i></span>'}<span class="lk-chip-name">${esc(shortLabel(lane))}</span><span class="lk-chip-state" role="img" aria-label="${esc(g.word)}"><span class="lk-glyph-wrap"${spin}>${g.g}</span></span></button>`);
   }
   if (!chips.length) return `<div class="lk-chips lk-chips-empty"><span class="lk-micro">LANES</span><span class="lk-chips-note">${lanes2.length ? "All lanes done." : "No helper lanes yet."}</span></div>`;
   return `<div class="lk-chips" role="group" aria-label="Helper lanes">${chips.join("")}</div>`;

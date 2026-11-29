@@ -235,9 +235,15 @@ test('polish pass 2: a retiring sub-orb is met by a reaching tendril (no neck po
   let pk = 1
   for (let a = 0; a <= into; a += 0.02) { const { k } = rt(a); assert.ok(k <= pk + 1e-12, 'only shrinks'); pk = k }
   assert.ok(rt(into).a < 1e-9 && rt(into).k < 0.9)
-  const ring = age => /data-ring="small"[^>]*\br="([\d.]+)"/.exec(renderLaneOrbit(view, 2 + age, { theme: 'jarvis' }))
-  assert.equal(ring(0.0)?.[1] ? Number(ring(0.0)[1]) : null, ORBIT_R.small, 'full ring at the retire')
-  assert.ok(Number(ring(0.3)?.[1] ?? 0) > ORBIT_R.small * 0.9, 'still near its ring while the sub-orb has barely started in (the layout shrink ran ahead of it)')
+  // jarvis draws the ring as a band of motes: its mean radius is the ring's, shrinking with the sub-orb
+  const band = age => {
+    const g = /<g class="lk-track lk-field" data-ring="small">(.*?)<\/g>/.exec(renderLaneOrbit(view, 2 + age, { theme: 'jarvis' }))?.[1]
+    if (!g) return null
+    const pts = [...g.matchAll(/M(-?[\d.]+) (-?[\d.]+)h/g)].map(m => Math.hypot(Number(m[1]) - 144, Number(m[2]) - 144))
+    return pts.reduce((a, b) => a + b, 0) / pts.length
+  }
+  assert.ok(Math.abs(band(0.0) - ORBIT_R.small) < 1.5, 'full ring at the retire')
+  assert.ok(band(0.3) > ORBIT_R.small * 0.9, 'still near its ring while the sub-orb has barely started in (the layout shrink ran ahead of it)')
   // other orb families keep the layout's own shrink
   const talk = a => /data-ring="small"[^>]*\br="([\d.]+)"/.exec(renderLaneOrbit(view, 2 + a, { theme: 'talk' }))
   assert.ok(Number(talk(0.3)?.[1] ?? 0) < ORBIT_R.small * 0.9, 'other themes: unchanged')

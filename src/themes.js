@@ -235,7 +235,8 @@ const jarvis = {
   label: 'Jarvis',
   blurb: 'Black, with the Jarvis orb\'s cyan, violet and mint: soft pastel rules, unhurried motion, and the morphing iridescent orb as the voice.',
   orb: 'jarvis-orb',
-  jarvis: { look: 'demo' },
+  // native: the Jarvis design language (mote field, wakes, momentum, glass cards); alert is the orb's own contradiction rose
+  jarvis: { look: 'demo', native: true, loops: true, alert: '#cc4466', alertText: '#ff8aa6' },
   bg: '#000000',
   panel: '#07080c',
   fg: '#eef6fb',
@@ -257,7 +258,8 @@ const jarvis = {
   trackDash: '1 6',
   trailStyle: 'dots',
   track: 0.42,
-  motion: { split: 1.3, decay: 7, freq: 5, trail: 8, trailDt: 0.055, pulse: 4, ease: 0.45 }
+  // mass: lanes carry momentum, ease in like viscous clay and sag under gravity after sagAfter idle seconds
+  motion: { split: 1.3, decay: 7, freq: 5, trail: 8, trailDt: 0.055, pulse: 4, ease: 0.45, mass: true, sagAfter: 6 }
 }
 
 export const THEMES = { talk, canvas, dash, glass, terminal, paper, synth, jarvis }

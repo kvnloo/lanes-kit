@@ -56,7 +56,9 @@
     "test:phone": "node scripts/phone-check.mjs",
     "test:context": "node scripts/context-check.mjs",
     "test:jarvis": "node scripts/jarvis-check.mjs",
-    "test:all": "node --test test/ && node scripts/render-check.mjs && node scripts/phone-check.mjs && node scripts/context-check.mjs && node scripts/jarvis-check.mjs",
+    "test:look": "node scripts/jarvis-look-check.mjs --only=look",
+    "test:bloom": "node scripts/jarvis-look-check.mjs --only=bloom",
+    "test:all": "node --test test/ && node scripts/render-check.mjs && node scripts/phone-check.mjs && node scripts/context-check.mjs && node scripts/jarvis-check.mjs && node scripts/jarvis-look-check.mjs",
     "demo": "node scripts/serve.mjs"
   },
   "dependencies": {

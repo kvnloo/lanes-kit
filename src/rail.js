@@ -7,6 +7,7 @@ import { EFFORT_PIPS } from './model.js'
 import { clamp01, eo, esc, io, n2 } from './math.js'
 import { laneSplit } from './orbit.js'
 import { laneHue, roleTint, stateTone, theme } from './themes.js'
+import { jarvisNative, laneDotHtml } from './jarvisDot.js'
 
 const BILL = { free: 'FREE', subscription: 'SUB', paid: 'PAID' }
 /** Characters per second for the legacy typed() helper (the film's rail). */
@@ -129,7 +130,7 @@ export function laneRow(lane, t, o = {}, lanes = []) {
   const collapse = exit < 1 ? `;max-height:${(exit * 140).toFixed(1)}px;overflow:hidden` : ''
   const style = `--lk-c:${c};--lk-rc:${rc};opacity:${n2(rk)};transform:translateX(${n2((1 - rk) * (exit < 1 ? -18 : 18))}px)${collapse}`
   return `<li class="lk-row" data-lane="${esc(lane.id)}" data-role="${lane.role}" data-state="${esc(lane.state)}" style="${style}">` +
-    `<div class="lk-row-head"><span class="lk-swatch" aria-hidden="true"><i></i></span>` +
+    `<div class="lk-row-head">${jarvisNative(th) ? laneDotHtml(lane, o.fx, t, th, o.reduce) : '<span class="lk-swatch" aria-hidden="true"><i></i></span>'}` +
     `<span class="lk-role">${lane.role.toUpperCase()}</span>` +
     modelHtml(lane, t, th, o) +
     (badges(lane).length ? `<span class="lk-badges">${badges(lane).map(badgeHtml).join('')}</span>` : '') +
@@ -143,7 +144,8 @@ export function laneRow(lane, t, o = {}, lanes = []) {
  */
 export function renderLaneRail(view, t, o = {}) {
   const lanes = view?.lanes ?? []
-  const rows = lanes.map(l => laneRow(l, t, o, lanes)).join('')
+  const ro = jarvisNative(theme(o.theme)) ? { ...o, fx: view?.fx ?? [] } : o
+  const rows = lanes.map(l => laneRow(l, t, ro, lanes)).join('')
   const active = lanes.filter(l => l.state !== 'retired').length
   const live = lanes.filter(l => l.state === 'thinking' || l.state === 'retrying').length
   const count = lanes.length ? `${active} lane${active === 1 ? '' : 's'}${live ? ` · ${live} thinking` : ''}` : 'no lanes yet'
