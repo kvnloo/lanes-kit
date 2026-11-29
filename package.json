@@ -1,10 +1,16 @@
 {
   "name": "lanes-kit",
   "version": "0.1.0",
-  "description": "Framework-free UI kit for voice lanes: a live voice orb, helper-model lanes orbiting it, a lane rail and a results-blackboard feed. Pure render(state, t) -> SVG/HTML strings plus thin DOM mounts.",
+  "description": "Voice lanes UI layer: helper-model lanes orbiting a voice orb, a results blackboard and a council, on top of any orb library. Framework-free, 7 themes, a one-screen phone layout.",
   "type": "module",
   "license": "MIT",
   "author": "Kevin Rajan",
+  "homepage": "https://github.com/kvnloo/lanes-kit#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kvnloo/lanes-kit.git"
+  },
+  "bugs": "https://github.com/kvnloo/lanes-kit/issues",
   "main": "./dist/lanes-kit.js",
   "module": "./dist/lanes-kit.js",
   "exports": {
@@ -12,8 +18,14 @@
       "import": "./dist/lanes-kit.js",
       "default": "./dist/lanes-kit.js"
     },
-    "./src": "./src/index.js",
+    "./adapters/thinking-orbs": "./dist/adapters/thinking-orbs.js",
+    "./adapters/ice-orb": "./dist/adapters/ice-orb.js",
     "./lanes-kit.css": "./dist/lanes-kit.css",
+    "./base.css": "./dist/lanes-kit.base.css",
+    "./themes/*.css": "./dist/themes/*.css",
+    "./themes/*": "./dist/themes/*.css",
+    "./src": "./src/index.js",
+    "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
   "files": [
@@ -33,15 +45,19 @@
     "orb",
     "svg",
     "ui-kit",
+    "themes",
     "hermes-talk"
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test test/",
     "test:render": "node scripts/render-check.mjs",
+    "test:phone": "node scripts/phone-check.mjs",
+    "test:all": "node --test test/ && node scripts/render-check.mjs && node scripts/phone-check.mjs",
     "demo": "node scripts/serve.mjs"
   },
   "dependencies": {
+    "ice-orb": "github:kvnloo/ice-orb#9df5a62c7e6d5a6b6d24216837c6a21a3e64fda3",
     "thinking-orbs": "^0.3.2"
   },
   "devDependencies": {

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
-  buildView, callAt, createBlackboard, createScenario, fxFrom, fxFromReads, iceOrbSvg, orbAdapter, orbAdapters, orbitLayout,
+  buildView, callAt, createBlackboard, createScenario, fxFrom, fxFromReads, orbAdapter, orbAdapters, orbitLayout,
   registerOrbAdapter, renderLaneOrbit, renderVoiceOrb, theme, voiceOrbMarks
 } from '../src/index.js'
 
@@ -112,11 +112,15 @@ test('orb adapters: thinking-orbs by default, ice-orb for canvas, pluggable, pur
   assert.equal(orbAdapter('ice-orb').name, 'ice-orb')
   const ice = renderVoiceOrb('listening', 2, { orb: 'ice-orb', size: 80 })
   assert.equal(ice, renderVoiceOrb('listening', 2, { orb: 'ice-orb', size: 80 }))
-  assert.match(ice, /#d6e6ff/)
-  assert.match(ice, /#7fa3d6/)
-  assert.equal((iceOrbSvg(0, 0, 40, { t: 1 }).match(/fill="#0a2a3a"/g) ?? []).length, 9, 'nine specks')
-  assert.equal((iceOrbSvg(0, 0, 40, { t: 1, listen: 1 }).match(/stroke-width="2.5"/g) ?? []).length, 2, 'two listen rings')
-  assert.equal((iceOrbSvg(0, 0, 40, { t: 1, listen: 0 }).match(/stroke-width="2.5"/g) ?? []).length, 0)
+  // The published ice-orb library draws it (ice-orb/bare), unchanged: its own colours, nine specks,
+  // two listen rings only while listening.
+  assert.match(ice, /#D6E6FF/i)
+  assert.match(ice, /#7FA3D6/i)
+  const rest = renderVoiceOrb('idle', 1, { orb: 'ice-orb', size: 80 })
+  assert.equal((rest.match(/fill="#0A2A3A"/gi) ?? []).length, 9, 'nine specks')
+  assert.equal((ice.match(/stroke-width="2.5"/g) ?? []).length, 2, 'two listen rings')
+  assert.equal((rest.match(/stroke-width="2.5"/g) ?? []).length, 0)
+  assert.notEqual(renderVoiceOrb('thinking', 3, { orb: 'ice-orb', size: 80 }), renderVoiceOrb('idle', 3, { orb: 'ice-orb', size: 80 }), 'thinking quickens the drift')
   registerOrbAdapter('test-dot', { marks: (s, t, o) => `<circle data-orb="${s}" cx="${o.cx}" cy="${o.cy}" r="3"/>` })
   assert.ok(orbAdapters['test-dot'])
   assert.match(renderLaneOrbit({ lanes: [] }, 1, { orb: 'test-dot' }), /<circle data-orb="idle"/)

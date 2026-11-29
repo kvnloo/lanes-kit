@@ -1,0 +1,14 @@
+/* lanes-kit theme: talk. Tokens and structure for .lk-root[data-lk-theme='talk']. Load after lanes-kit.base.css. */
+.lk-root[data-lk-theme='talk'] {
+  --lk-bg: transparent;
+  --lk-panel: rgba(255, 255, 255, 0.02);
+  --lk-fg: var(--foreground, #f5f5f5);
+  --lk-muted: var(--muted-foreground, #8b8b8b);
+  --lk-border: var(--border, #2a2a2a);
+  --lk-faint: #2a2a2a;
+  --lk-accent: var(--ht-accent, #3b82f6);
+  --lk-ok: #22c55e; --lk-warn: #f59e0b; --lk-bad: #ef4444; --lk-info: #38bdf8; --lk-lock: #c084fc;
+}
+/* per-theme phone surfaces: an opaque sheet colour and a few structural touches */
+.lk-root[data-lk-theme='talk'] { --lk-solid: #161616; }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='talk'] { background: #101010; }

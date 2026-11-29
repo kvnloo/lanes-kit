@@ -1,69 +1,124 @@
 # lanes-kit
 
-A framework-free UI kit for **voice lanes**: a live voice orb with helper-model lanes orbiting it, a
-lane rail, and a results-blackboard feed. It is built to drop into a plain-JS voice panel (such as the
-hermes-talk Talk panel) behind an Experimental toggle.
+A framework-free UI layer for **voice lanes**. Helper-model lanes orbit a live voice orb, a results
+blackboard shows what the lanes know, and a council convenes when lanes disagree. It sits on top of an
+orb library (thinking-orbs or ice-orb) and never restyles it. It ships 7 themes and a one-screen phone
+layout, and it drops into a plain-JS voice panel such as hermes-talk's Talk panel.
 
-- **Pure renderers.** Every `renderX(state, t)` returns an SVG or HTML string, and the same `(state, t)`
-  always returns the same bytes. A film renderer can capture any frame exactly.
-- **Thin mounts.** `mountX(el, opts)` adds a `requestAnimationFrame` loop (capped at 30 fps). It pauses
-  while the tab is hidden, honours `prefers-reduced-motion` (one still frame per change), and pauses
-  the orbit while the pointer is over it. Data goes in through `update(blackboardJson)`.
-- **No framework, no build step for hosts.** `dist/lanes-kit.js` is one committed ES module (about
-  65 kB, with the thinking-orbs engine inlined). `dist/lanes-kit.css` holds every `.lk-` style. The
-  kit loads no fonts and uses no CDN.
-- **One runtime dependency:** [`thinking-orbs`](https://github.com/Jakubantalik/thinking-orbs)'s portable
-  engine (`thinking-orbs/engine`) draws the voice orb. The orbiting lanes are plain coloured dots with
-  comet trails. They are deliberately not orbs.
+| Desktop (dash) | Phone (canvas): before → after |
+|---|---|
+| ![dash theme](docs/media/theme-dash.jpg) | ![phone before and after](docs/media/phone-before-after.jpg) |
 
-## Components
+Showcase clips (9 films plus 2 phone screen captures) are attached to the
+[v0.1.0 release](https://github.com/kvnloo/lanes-kit/releases/tag/v0.1.0).
 
-| Component | Pure renderer | Mount | Shows |
-|---|---|---|---|
-| VoiceOrb | `renderVoiceOrb(state, t, o)` | `mountVoiceOrb(el, o)` | the call's state as one of the library's 9 animations |
-| LaneOrbit | `renderLaneOrbit(view, t, o)` | `mountLaneOrbit(el, o)` | orb plus one dashed ring per role. Lanes spring out of the orb when they spin up, fast lanes lap 8x faster than council, trails get longer on faster lanes, thinking lanes glow, each write sends out a ring, a failed lane is parked struck-through, and an away lane leaves an empty socket |
-| LaneRail | `renderLaneRail(view, t, o)` | `mountLaneRail(el, o)` | per lane: FAST / SMALL / LARGE / COUNCIL, model name, LOCAL / FREE / SUB plus effort-pip badges, a state pill (thinking / answered / verified / corrected / failed), and the lane's newest words typed on as speech |
-| BlackboardFeed | `renderBlackboardFeed(feed, t, o)` | `mountBlackboardFeed(el, o)` | entries with status and confidence. A correction shows the draft it superseded struck through beneath it. A barge-in draws an epoch divider and fades the cancelled epoch's entries, and a refused late write is struck through with the reason |
-| LanesPanel | `renderLanesPanel(view, t, o)` | `mountLanesPanel(el, o)` | all of the above composed. The layout stacks below 560 px (container query) |
+- **Pure renderers.** Every `renderX(state, t)` returns an SVG or HTML string. The same `(state, t)`
+  always gives the same bytes, so a film renderer can capture any frame exactly.
+- **Thin mounts.** `mountX(el, opts)` adds a `requestAnimationFrame` loop capped at 30 fps. It pauses
+  while the tab is hidden, honours `prefers-reduced-motion` (one still frame per change), and pauses the
+  orbit while the pointer is over it. Data comes in through `update(blackboardJson)`.
+- **No build step for hosts.** `dist/` is committed: one ES module plus plain CSS files. The kit loads no
+  fonts and makes no network calls.
 
-### Call state → orb animation (`ORB_MODE`)
+## Install
 
-| state | idle | listening / speaking | thinking | working | searching | answered | verified | corrected | barge-in |
-|---|---|---|---|---|---|---|---|---|---|
-| mode | breathing (still) | listening | solving | working | searching | composing | weaving | shaping | connecting |
+From GitHub, pinned to a tag:
 
-Every animation state (spawn, thinking, streaming, draft landed, verified, superseded, conflict, council,
-escalation, barge-in, stale write refused, timeout / retry, rebind, privacy block, long-run progress,
-retire, speaking) is listed with its board field, animation and duration in [STATES.md](STATES.md).
+```sh
+npm i github:kvnloo/lanes-kit#v0.1.0
+```
 
-### Themes
+Or without npm, as a plain module from jsDelivr (pinned to the same tag):
 
-Seven themes, each a full token set (world and surface, ink, accent, role tints, provider hues, state
-tones, orb ink and orb family, planet / track / trail style, and a motion personality: spring stiffness
-and overshoot, trail length, pulse rate, ease). They differ in structure as well as colour.
+```html
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/kvnloo/lanes-kit@v0.1.0/dist/lanes-kit.base.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/kvnloo/lanes-kit@v0.1.0/dist/themes/talk.css">
+<div id="lanes" style="height: 100dvh"></div>
+<script type="module">
+  import { mountLanesPanel } from 'https://cdn.jsdelivr.net/gh/kvnloo/lanes-kit@v0.1.0/dist/lanes-kit.js'
+  const panel = mountLanesPanel(document.getElementById('lanes'), { theme: 'talk' })
+  panel.update(await (await fetch('/blackboard?call=abc')).json())   // a Blackboard.read() JSON
+  panel.setCall('listening', { heard: 'Did the test run pass?' })
+</script>
+```
+
+### What the package exports
+
+| Import | File | What it is |
+|---|---|---|
+| `lanes-kit` | `dist/lanes-kit.js` | the core: every renderer and mount, both orb adapters registered, one ESM file (the thinking-orbs engine and ice-orb are inlined) |
+| `lanes-kit/base.css` | `dist/lanes-kit.base.css` | layout and components, theme-agnostic |
+| `lanes-kit/themes/<name>.css` | `dist/themes/<name>.css` | one theme, standalone: colour tokens, generated motion tokens (`--lk-motion-ease`, `--lk-motion-split`, spring decay / frequency, trail, pulse), a hue per role ring and per provider, and that theme's own structure |
+| `lanes-kit/lanes-kit.css` | `dist/lanes-kit.css` | base plus all seven themes |
+| `lanes-kit/adapters/thinking-orbs` | `dist/adapters/thinking-orbs.js` | the thinking-orbs adapter with its engine, standalone |
+| `lanes-kit/adapters/ice-orb` | `dist/adapters/ice-orb.js` | the ice-orb adapter with the library, standalone |
+| `lanes-kit/src` | `src/index.js` | the unbundled sources, for your own bundler |
+
+The core already registers both adapters. Use the adapter entry points when you build from `src/`, or
+when you register an adapter under a new name.
+
+## Themes
+
+Each theme is a full token set: world and surface, ink, accent, role tints, provider hues, state tones,
+orb family, planet / track / trail style, and a motion personality (spring stiffness and overshoot, trail
+length, pulse rate, ease). Themes differ in structure as well as colour.
 
 | Theme | Look | Motion |
 |---|---|---|
-| `talk` | the hermes-talk panel: dark glass, `#2a2a2a` hairlines, blue accent; reads the host's `--border`, `--muted-foreground`, `--foreground`, `--ht-accent` first | default spring |
-| `canvas` | the lanes film: navy and ice, rounded cards, and the film's **ice-orb** sphere as the voice | default, longer trails |
-| `dash` | warm night black, champagne gold kept light (`#f0dcae` / `#e6cd96`, rim-lit, never brown), cool cyan partner, serif titles, glass cards with a top sheen | slow and weighty, long trails |
-| `glass` | frosted translucent panel over a blurred, textured wallpaper; bright rim, soft shadow, glass planets | soft, springy overshoot |
-| `terminal` | Talk's CLI surface: all monospace, box-drawing tree rail, bracketed pills, braille-grid orb, square glyph planets, pixel trails | crisp, no overshoot |
-| `paper` | light editorial: ink on warm paper, serif, hairlines, underlined state words, ink-disc planets with pen-stroke trails | gentle, no bounce |
+| `talk` | the hermes-talk panel: dark glass, `#2a2a2a` hairlines, blue accent. It reads the host's `--border`, `--muted-foreground`, `--foreground` and `--ht-accent` first | default spring |
+| `canvas` | the lanes film: navy and ice, rounded cards, and **ice-orb** as the voice | default, longer trails |
+| `dash` | warm night black, champagne gold kept light (`#f0dcae` / `#e6cd96`), a cool cyan partner, serif titles, glass cards with a top sheen | slow and weighty, long trails |
+| `glass` | a frosted translucent panel over a blurred wallpaper; bright rim, soft shadow, glass planets | soft, springy overshoot |
+| `terminal` | Talk's CLI surface: all monospace, box-drawing tree rail, bracketed pills, braille-grid orb, glyph planets, pixel trails | crisp, no overshoot |
+| `paper` | light and editorial: ink on warm paper, serif, hairlines, underlined state words | gentle, no bounce |
 | `synth` | neon night: magenta and cyan, glow strokes, light-streak trails, grid floor | bouncy and quick |
 
-Pick one with `mountLanesPanel(el, { theme: 'dash' })` (demo: `?theme=`). Every colour is a CSS custom
-property on `.lk-root[data-lk-theme]`. SVG frames carry literal colours, so they stay correct when
-rasterised on their own. A partial theme object is merged over `talk`.
+| | | | |
+|---|---|---|---|
+| ![talk](docs/media/theme-talk.jpg) `talk` | ![canvas](docs/media/theme-canvas.jpg) `canvas` | ![dash](docs/media/theme-dash.jpg) `dash` | ![glass](docs/media/theme-glass.jpg) `glass` |
+| ![terminal](docs/media/theme-terminal.jpg) `terminal` | ![paper](docs/media/theme-paper.jpg) `paper` | ![synth](docs/media/theme-synth.jpg) `synth` | |
 
-### Orb adapters: a layer, not a replacement
+**Switching themes.** Load `base.css` plus the theme files you offer, then pick one per mount:
+`mountLanesPanel(el, { theme: 'dash' })`. The mount writes `data-lk-theme` on its root, so switching is
+`panel.destroy()` and a new mount with the other name. You can also load `lanes-kit.css` (all themes) and
+skip the per-theme files. A partial theme object (`{ accent: '#f60', roles: { fast: '#fc0' } }`) is merged
+over `talk`. SVG frames carry literal colours, so they stay correct when a film renderer rasterises them
+on their own.
+
+## Phone layout
+
+| talk | canvas | dash | glass | terminal | paper | synth |
+|---|---|---|---|---|---|---|
+| ![](docs/media/phone-talk.jpg) | ![](docs/media/phone-canvas.jpg) | ![](docs/media/phone-dash.jpg) | ![](docs/media/phone-glass.jpg) | ![](docs/media/phone-terminal.jpg) | ![](docs/media/phone-paper.jpg) | ![](docs/media/phone-synth.jpg) |
+
+Below 560 px of panel width, `mountLanesPanel` switches to a phone arrangement of the same view. It does
+not stack the desktop panel. Pass `layout: 'phone' | 'wide'` to pin a layout. Give the panel a height
+(`100dvh`, or the host pane's height) and the important state fits on one screen, from top to bottom:
+
+1. a status strip: what the voice is doing (said once), the council round while one sits, and the epoch chip;
+2. the orb and its orbit, sized to the screen (about 64% of the width), with no slate and no SVG text;
+3. the conversation: your line, then the voice's words, which are the biggest text on screen;
+4. the lanes as one-line chips (role ring, short model name, state glyph). The chips carry no quotes;
+5. **what we know**: the board, newest first and shown once. Each entry is tagged with its lane. A
+   correction carries the draft it replaced as one struck line, and a barge-in folds the cancelled epoch
+   into one line;
+6. a bottom sheet, like a now-playing pane. It peeks at the bottom and slides up over the feed with the
+   full board history and every lane's words. Tap a chip to open that lane's detail instead.
+
+Every element has an entrance and an exit: chips scale in on spin-up and out on retire, feed entries
+open their slot and then fade in, a replaced draft folds away, and the sheet eases on the theme's ease.
+The terminal theme gets a compact TUI version (square chips, a tree feed, a box-drawn sheet).
+`panel.sheet(open, laneId?)` drives the sheet from code. In the demo, `?ui=12:history,15:close` scripts it
+on the scenario clock, which keeps phone captures frame-exact.
+
+## Orb adapters: a layer, not a replacement
 
 lanes-kit is a **layer**. It adds lanes, the blackboard, the council and their motion around an existing
-voice-orb library, and it never restyles that library's own look or motion. The orb plugs in through a
+voice-orb library, and it never restyles that library's own look or motion. An orb plugs in through a
 small adapter:
 
 ```js
-import { registerOrbAdapter } from 'lanes-kit'
+import { registerOrbAdapter, mountLanesPanel } from 'lanes-kit'
 registerOrbAdapter('my-orb', {
   ethos: 'one line: what this orb is, which the layer must not change',
   modeOf: state => 'my-mode',                    // the library's name for what a call state shows
@@ -75,34 +130,43 @@ mountLanesPanel(el, { theme: 'talk', orb: 'my-orb' })   // or set `orb` on a the
 ```
 
 - `marks` must be pure in `(state, t)` so films stay frame-exact. `prev` / `since` say which state it is
-  changing from and when, so the adapter can transition in its own way.
-- **`thinking-orbs`** (default): the library's nine discrete animations at native speed. The layer never
-  tweens between z-sorted frames; a state change swaps whole frames and crossfades the two modes. The
-  terminal theme rasterises the same frames onto a braille dot grid (a render target; geometry and timing
-  are untouched).
-- **`ice-orb`**: the canvas film's ice sphere (radial `#FFFFFF → #D6E6FF → #7FA3D6`, halo and bloom, nine
-  drifting navy specks, a breath, listen rings, a talking flutter). It has continuous inputs, not modes,
-  so call states only drive its `listen` and `talk` envelopes (eased); it gets no invented "thinking"
-  look. It is vendored as a local module copy in `src/adapters/ice-orb/` until the standalone package is
-  published, then that import is the only line that changes. `canvas` uses it by default.
+  changing from and when, so the adapter can make the transition in the library's own way.
+- **thinking-orbs** (the default): the library's nine discrete animations at native speed. The layer never
+  tweens between z-sorted frames. A state change swaps whole frames and crossfades the two modes. The
+  terminal theme rasterises the same frames onto a braille dot grid, so geometry and timing are untouched.
+  Installed from npm (`thinking-orbs@^0.3.2`, its `thinking-orbs/engine` entry). A fork exists at
+  `kvnloo/thinking-orbs`, but the published package is used because it is the same engine and needs no build.
+- **ice-orb** ([kvnloo/ice-orb](https://github.com/kvnloo/ice-orb), [demo](https://kvnloo.github.io/ice-orb/demo/)):
+  one ice-white glass sphere that breathes, drifts nine specks, rings while the caller speaks, flutters
+  while the voice talks, and quickens its drift while it thinks. Its inputs are continuous levels, not
+  modes, so call states only drive `listen`, `talk` and `think`, eased in and out. The adapter uses the
+  library's bare entry (`ice-orb/bare`, no lane orbits, because lanes-kit draws its own) and embeds the
+  orb's SVG unchanged. The dependency is pinned to a commit: `"ice-orb": "github:kvnloo/ice-orb#9df5a62"`.
+  The `canvas` theme uses ice-orb by default.
 
-## Install
+### Call state → thinking-orbs animation (`ORB_MODE`)
 
-```sh
-npm install lanes-kit           # or vendor dist/lanes-kit.js + dist/lanes-kit.css (no build needed)
-```
+| state | idle | listening / speaking | thinking | working | searching | answered | verified | corrected | barge-in |
+|---|---|---|---|---|---|---|---|---|---|
+| mode | breathing (still) | listening | solving | working | searching | composing | weaving | shaping | connecting |
 
-```js
-import { mountLanesPanel } from 'lanes-kit'   // or './vendor/lanes-kit.js'
-const panel = mountLanesPanel(document.querySelector('#lanes'), { theme: 'talk' })
-panel.update(await (await fetch('/blackboard?call=…')).json())
-panel.setCall('listening', { heard: 'Did the test run pass?' })
-```
+[STATES.md](STATES.md) lists every animation state (spawn, thinking, streaming, draft landed, verified,
+superseded, conflict, council, escalation, barge-in, stale write refused, timeout / retry, rebind, privacy
+block, long-run progress, retire, speaking) with its board field, animation and duration.
+
+## Components
+
+| Component | Pure renderer | Mount | Shows |
+|---|---|---|---|
+| VoiceOrb | `renderVoiceOrb(state, t, o)` | `mountVoiceOrb(el, o)` | the call's state, drawn by the orb library |
+| LaneOrbit | `renderLaneOrbit(view, t, o)` | `mountLaneOrbit(el, o)` | the orb with one ring per role. Lanes spring out when they spin up, and fast lanes lap 8x faster than the council. Each write flies a packet to the board, and failed or away lanes are drawn as such |
+| LaneRail | `renderLaneRail(view, t, o)` | `mountLaneRail(el, o)` | one row per lane: role, model, LOCAL / FREE / SUB plus effort pips, a state pill, and the lane's newest words at speech speed |
+| BlackboardFeed | `renderBlackboardFeed(feed, t, o)` | `mountBlackboardFeed(el, o)` | entries with status and confidence. A correction strikes the draft it replaced, a barge-in draws an epoch divider, and a refused late write shakes in |
+| LanesPanel | `renderLanesPanel(view, t, o)` | `mountLanesPanel(el, o)` | all of the above composed. Wide: stage beside the rail, feed below (three columns from 1040 px). Phone: see above (`renderLanesPanel(view, t, { layout: 'phone' })` is the pure form) |
 
 ## Data contract
 
-The kit renders the output of hermes-talk's `talk_blackboard.Blackboard.read()` directly. There is no
-adapter:
+The kit renders the output of hermes-talk's `talk_blackboard.Blackboard.read()` directly, with no adapter:
 
 ```jsonc
 {
@@ -112,8 +176,7 @@ adapter:
     "text": "End-to-end: all 40 passed; one needed a retry.",
     "confidence": 0.92, "status": "corrected",   // draft | verified | corrected
     "supersedes": 5, "superseded_by": null,
-    "verified_by": "large-1",                    // present once verified
-    "created": 1795908277.8, "updated": 1795908277.8
+    "verified_by": "large-1"                     // present once verified
   }],
   "lanes": { "fast-1": "thinking", "large-1": "answered" },   // set_lane: thinking | answered | failed
   "reason": "barge-in",             // optional: why the epoch last bumped
@@ -121,57 +184,50 @@ adapter:
 }
 ```
 
-- **Optional extensions** (additive; a host that sends them gets them animated): `models: {author: model}`
+- **Optional extensions** are additive; a host that sends them gets them animated: `models: {author: model}`
   (a rebind), `blocked: [{author, reason}]` (privacy filter), `council: {id, topic, seats, round, rounds,
   status}`, entry `kind: 'meta' | 'progress' | 'verdict'` with `to` / `progress`, and entry `disputes: id`.
-  Lane states also accept `timeout`, `retrying`, `blocked` and `retired`. `createBlackboard()` implements
-  all of them (`rebind`, `block`, `convene` / `round` / `verdict` / `closeCouncil`).
-- **Lanes config (optional).** Pass `config: [{ id, role, model, label?, provider?, billing?, effort? }]`.
-  `id` matches an entry `author` or a `lanes` key. Lanes missing from the config are still drawn, with
-  the role guessed from the name (`fast-1` → fast, otherwise small). `CATALOG` knows a few common
-  models, so a config entry can name only `model`.
-- **Lane pill.** Thinking and failed come from `lanes`. Otherwise the pill follows the lane's newest
-  entry: draft → answered, verified → verified, corrected → corrected. A lane that verified someone
-  else's draft shows that draft's words.
-- **History.** `read()` shows only the current version of each fact. The feed reducer (`feedReduce`)
-  folds successive reads into a history, so it can draw what changed: superseded drafts, stale epochs
-  and refused late writes. `dropped` is an optional extension; Talk logs refused writes today, and a
-  host that sends them gets them drawn.
-- **z0live `/v1/lanes/status`** (`{session_id, open, revision, lanes: [{role, model, resolved, state,
-  researching, error, entry}]}`) is detected and accepted as-is.
-- `createBlackboard()` is a small JS board with the same `read()` semantics, for demos, tests and
-  films. `test/fixtures/talk-read.json` was produced by the real `talk_blackboard.py`, and the tests
-  prove the JS board matches it.
+  Lane states also accept `timeout`, `retrying`, `blocked` and `retired`.
+- **Lanes config (optional):** `config: [{ id, role, model, label?, provider?, billing?, effort? }]`. Lanes
+  missing from the config are still drawn, with the role guessed from the name (`fast-1` → fast).
+- **History.** `read()` shows only the current version of each fact. `feedReduce` folds successive reads
+  into a history, so the kit can draw what changed.
+- z0live `/v1/lanes/status` JSON is detected and accepted as-is. `createBlackboard()` is a small JS board
+  with the same `read()` semantics, for demos, tests and films.
 
 ## hermes-talk integration (Experimental · Lanes)
 
-In `ui/talk-surface.js`, under the hero (`h("section", { className: "ht-hero" }, …)`), and only when the
-Experimental toggle is on. Talk's panel is React supplied by the host SDK, so a ref plus an effect is
-all the glue it needs. This assumes Talk exposes `Blackboard.read()` as a GET route; the
-lanes-blackboard branch has the board but no route yet.
+Talk's panel is plain JS and loads committed files, so it vendors nothing and builds nothing. It imports
+the pinned module and mounts in `ui/talk-surface.js` behind the Experimental toggle, feeding the panel
+the `Blackboard.read()` JSON:
 
 ```js
-import { mountLanesPanel } from "./vendor/lanes-kit.js";          // dist/lanes-kit.js, vendored
-function LanesSection({ callId, live }) {
-  const ref = useRef(null), kit = useRef(null);
-  useEffect(() => {                                                // mount once, tear down on unmount
-    kit.current = mountLanesPanel(ref.current, { theme: "talk" });
-    return () => kit.current.destroy();
-  }, []);
-  useEffect(() => {                                                // poll the board while a call is up
-    if (!callId) return;
-    const tick = () => apiCall("/blackboard?call=" + encodeURIComponent(callId))
-      .then((board) => kit.current.update(board)).catch(() => {});
-    tick(); const id = setInterval(tick, 700); return () => clearInterval(id);
-  }, [callId]);
-  useEffect(() => { kit.current.setCall(/Listen/.test(live) ? "listening" : /Think/.test(live) ? "thinking" : live ? "answered" : "idle"); }, [live]);
-  return h("div", { ref, className: "ht-lanes" });
+// ui/talk-surface.js
+const LANES = 'https://cdn.jsdelivr.net/gh/kvnloo/lanes-kit@v0.1.0/dist'
+let lanes = null
+
+export async function mountLanes(host, { theme = 'talk' } = {}) {
+  if (!document.querySelector('link[data-lanes-kit]')) {
+    for (const href of [`${LANES}/lanes-kit.base.css`, `${LANES}/themes/${theme}.css`]) {
+      document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href, dataset: { lanesKit: '' } }))
+    }
+  }
+  const { mountLanesPanel } = await import(`${LANES}/lanes-kit.js`)
+  lanes = mountLanesPanel(host, { theme })        // phone layout below 560 px, wide above
+  return lanes
 }
-// in the page: status && status.lanesBlackboard && h(LanesSection, { callId, live })
+
+// on each blackboard poll while a call is up (only when Experimental → Lanes is on):
+//   lanes?.update(await api(`/blackboard?call=${callId}`))       // Blackboard.read() JSON, unchanged
+// on voice state changes:
+//   lanes?.setCall('listening', { heard }) / lanes?.setCall('answered', { said })
+// when the toggle goes off or the call ends:
+//   lanes?.destroy(); lanes = null
 ```
 
-Load `dist/lanes-kit.css` beside `dashboard/dist/style.css`. Every selector is prefixed `.lk-`, so it
-never restyles the host.
+Every selector is prefixed `.lk-`, so the kit never restyles the host. The `talk` theme reads Talk's own
+`--border`, `--muted-foreground`, `--foreground` and `--ht-accent`. To pin without a CDN, check out the tag
+and serve `dist/` next to Talk's other static files.
 
 ## Demo, scenarios and gallery
 
@@ -181,39 +237,35 @@ npm run demo   # http://127.0.0.1:4173/demo/?scenario=ci-triage&theme=talk&t=12.
                # http://127.0.0.1:4173/demo/stage.html?scenario=…&theme=…&t=…   1920x1080 film stage
 ```
 
-Six deterministic, seekable workflows (`demo/scenarios.js`, built with `createScenario`). Content is neutral
-and Talk-shaped. `window.__lanesKit.seek(t)` draws the frame at `t` exactly, for capture.
+The live demo and gallery are also on GitHub Pages: <https://kvnloo.github.io/lanes-kit/demo/>. The
+demo switches to the phone layout on a phone.
 
-| Scenario | Length | What happens |
-|---|---|---|
-| `ci-triage` | 30 s | "Did the test run pass?": six lanes draft, verify and correct; a barge-in cancels epoch 0; a late write bounces; the voice answers once; lanes retire |
-| `parallel-research` | 34 s | "Compare zod, valibot and arktype": seven lanes across local Qwen, Haiku, Gemini Flash, GPT, Opus and Gemini Pro fan out and converge; two large lanes disagree; one escalates to council; the verdict lands |
-| `council-dispute` | 32 s | two large lanes disagree about dropping an endpoint; a three-seat council debates three rounds; the verdict corrects the earlier verified entry |
-| `interrupt-storm` | 30 s | two barge-ins, epochs 0 → 1 → 2, three stale writes refused at the epoch ring, the voice recovers and answers once |
-| `delegate-long-run` | 36 s | a background agent fixes a flaky test and opens a PR, posting milestones, while the voice keeps chatting about the calendar; it announces once |
-| `lane-failure` | 30 s | a personal question: the privacy filter locks out a non-approved provider, a lane times out and retries on a local model (rebind), the rest verify |
-
-`STATES` in the same file has one tiny loop per animation state, for the gallery's states strip.
-`?film` still plays the original 46 s film script (`demo/film-timeline.js`).
+There are six deterministic, seekable workflows (`demo/scenarios.js`, built with `createScenario`):
+`ci-triage`, `parallel-research`, `council-dispute`, `interrupt-storm`, `delegate-long-run` and
+`lane-failure`. `window.__lanesKit.seek(t)` draws the frame at `t` exactly, for capture.
 
 ## Tests
 
 ```sh
-npm test                 # node --test: orbit math, state→mode map, blackboard, event reducers, lane history,
-                         # orb adapters, scenario determinism (same t → same SVG in every theme), snapshots
-npm run test:render      # headless Chromium: every scenario x every theme at its moments; asserts each state
-                         # is on screen, no overflow, body text >= 14 px, no page errors
-node scripts/capture.mjs # frame-exact stage capture (stills, or numbered frames for ffmpeg)
+npm test                 # node --test: orbit math, orb adapters, blackboard, reducers, scenario determinism,
+                         # snapshots, the phone renderers and the package export map
+npm run test:render      # headless Chromium, wide layout: every scenario x theme at its moments
+npm run test:phone       # headless Chromium at 390x844 and 360x780 (isMobile, touch): one screen, key state
+                         # above the fold, no chip wraps or truncates, no truncated headers, no text under
+                         # 12 px, nothing said twice, every moment's state visible, and the sheet opens
+                         # and closes from real taps
+node scripts/phone-clip.mjs out.mp4 ci-triage canvas 4 19 --ui='14.9:history;17.1:close'   # phone capture
 ```
 
 `npm run build` rebuilds `dist/` with esbuild. `UPDATE_SNAPSHOTS=1 npm test` re-records the snapshot
-hashes after a deliberate visual change.
+hashes after a deliberate visual change. `scripts/readme-media.sh` regenerates `docs/media/`.
 
 ## Credits
 
-- Voice orb: [thinking-orbs](https://github.com/Jakubantalik/thinking-orbs) by **Jakub Antalik**, MIT.
-  The engine (`MODE_FRAMES`, `resolvePreset`) is used unmodified and inlined into `dist/lanes-kit.js`.
-  The state → mode mapping follows Glide's orb.
+- [thinking-orbs](https://github.com/Jakubantalik/thinking-orbs) by **Jakub Antalik**, MIT. Its engine
+  (`MODE_FRAMES`, `resolvePreset`) is used unmodified and inlined into `dist/lanes-kit.js`.
+- [ice-orb](https://github.com/kvnloo/ice-orb), MIT, used unmodified through its `ice-orb/bare` entry and
+  inlined into `dist/lanes-kit.js`.
 - The orbit, spring split-out, trails and rail rows are ported from the voice-lanes canvas film and
   Glide's lane orbit.
 

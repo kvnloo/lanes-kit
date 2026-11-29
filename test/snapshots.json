@@ -5,11 +5,11 @@
   "talk/supersede@12.6": "c7ac95088395dda1",
   "talk/bargeIn@15.4": "750bc9a60647e0d9",
   "talk/answer@23": "6cf6ec97921c3af6",
-  "canvas/idle@1": "1d398c494c90e20d",
-  "canvas/listening@3": "d5585462a73dc4b2",
-  "canvas/spinUp@5.9": "f8c9cbb3932c098d",
-  "canvas/supersede@12.6": "afafb9cd33d9194f",
-  "canvas/bargeIn@15.4": "938031ae2e7f4a30",
-  "canvas/answer@23": "ce3ca04c17f29cec",
+  "canvas/idle@1": "a0082922471b4902",
+  "canvas/listening@3": "9aff5b2a3fbf41f6",
+  "canvas/spinUp@5.9": "9fb3d0881a9ce755",
+  "canvas/supersede@12.6": "76b0052e19a51015",
+  "canvas/bargeIn@15.4": "29b5f16f0c6926d1",
+  "canvas/answer@23": "c9e3eb53475ecc61",
   "orb/thinking@2.5": "21f6d853ca86f28a"
 }

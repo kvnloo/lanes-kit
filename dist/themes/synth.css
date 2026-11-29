@@ -1,0 +1,52 @@
+/*! lanes-kit 0.1.0 | MIT | Kevin Rajan */
+/* generated from src/themes.js: motion personality and the hue per role ring / provider */
+.lk-root[data-lk-theme='synth'] {
+  --lk-motion-ease: 420ms;
+  --lk-motion-split: 1000ms;
+  --lk-motion-spring-decay: 4.5;
+  --lk-motion-spring-freq: 13;
+  --lk-motion-trail: 10;
+  --lk-motion-trail-dt: 45ms;
+  --lk-motion-pulse: 9;
+  --lk-role-fast: #ffe066;
+  --lk-role-small: #2de2e6;
+  --lk-role-large: #ff3cac;
+  --lk-role-council: #9d7bff;
+  --lk-role-agent: #ff9e4d;
+  --lk-provider-local: #2de2e6;
+  --lk-provider-anthropic: #ff9e4d;
+  --lk-provider-openai: #4dffc3;
+  --lk-provider-google: #6c9bff;
+  --lk-provider-groq: #ffe066;
+  --lk-provider-opencode: #c49bff;
+  --lk-provider-multi: #9d7bff;
+}
+/* lanes-kit theme: synth. Tokens and structure for .lk-root[data-lk-theme='synth']. Load after lanes-kit.base.css. */
+.lk-root[data-lk-theme='synth'] {
+  --lk-font: 'Avenir Next', 'Futura', ui-sans-serif, system-ui, sans-serif;
+  --lk-display: 'Avenir Next Condensed', 'Futura', ui-sans-serif, system-ui, sans-serif;
+  --lk-bg: #0d0221; --lk-panel: rgba(30, 8, 60, 0.72); --lk-fg: #fdf6ff; --lk-muted: #c9b6e8;
+  --lk-border: #4a2580; --lk-faint: #2c1252; --lk-accent: #ff3cac; --lk-cyan: #2de2e6;
+  --lk-ok: #4dffc3; --lk-warn: #ffc857; --lk-bad: #ff4d6d; --lk-info: #2de2e6; --lk-lock: #c49bff;
+  --lk-radius: 10px;
+  background:
+    linear-gradient(180deg, rgba(13, 2, 33, 0.92), rgba(13, 2, 33, 0.97)),
+    repeating-linear-gradient(90deg, rgba(255, 60, 172, 0.10) 0 1px, transparent 1px 40px),
+    repeating-linear-gradient(0deg, rgba(45, 226, 230, 0.08) 0 1px, transparent 1px 40px),
+    #0d0221;
+}
+.lk-panel[data-lk-layout='phone'][data-lk-theme='synth'] .lk-top .lk-call-state { letter-spacing: 0.06em; }
+.lk-root[data-lk-theme='synth'] { --lk-solid: #170636; }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='synth'] .lk-chip { border-color: #4a2580; box-shadow: inset 0 0 10px rgba(255, 60, 172, 0.12); font-family: var(--lk-display); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; font-size: 13px; }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='synth'] .lk-chip-flash { box-shadow: 0 0 calc(var(--lk-flash) * 14px) color-mix(in srgb, var(--lk-tone) calc(var(--lk-flash) * 80%), transparent); }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='synth'] .lk-cap-lead { font-weight: 600; }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='synth'] .lk-sheet { border-top: 1px solid var(--lk-accent); box-shadow: 0 -2px 18px rgba(255, 60, 172, 0.35); }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='synth'] .lk-council-chip { text-shadow: 0 0 8px currentColor; }
+/* synth: neon. Glowing labels and rims, condensed display type */
+.lk-root[data-lk-theme='synth'] .lk-role, .lk-root[data-lk-theme='synth'] .lk-pill, .lk-root[data-lk-theme='synth'] .lk-micro { text-shadow: 0 0 8px currentColor; }
+.lk-root[data-lk-theme='synth'] .lk-pill { box-shadow: 0 0 10px color-mix(in srgb, var(--lk-tone) 45%, transparent), inset 0 0 6px color-mix(in srgb, var(--lk-tone) 30%, transparent); }
+.lk-root[data-lk-theme='synth'] .lk-entry { box-shadow: -3px 0 14px -4px var(--lk-c), 0 0 0 1px rgba(255, 60, 172, 0.12); }
+.lk-root[data-lk-theme='synth'] .lk-model { font-size: 17px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.lk-root[data-lk-theme='synth'] .lk-call-state { font-size: 19px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--lk-cyan); text-shadow: 0 0 10px var(--lk-cyan); }
+.lk-root[data-lk-theme='synth'] .lk-head { border-bottom: 1px solid var(--lk-accent); box-shadow: 0 1px 8px -2px var(--lk-accent); }
+.lk-root.lk-panel[data-lk-theme='synth'] { border: 1px solid #5b2aa0; box-shadow: 0 0 0 1px rgba(255, 60, 172, 0.25), 0 0 40px rgba(255, 60, 172, 0.18); }

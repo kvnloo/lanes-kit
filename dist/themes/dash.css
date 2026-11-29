@@ -1,0 +1,51 @@
+/*! lanes-kit 0.1.0 | MIT | Kevin Rajan */
+/* generated from src/themes.js: motion personality and the hue per role ring / provider */
+.lk-root[data-lk-theme='dash'] {
+  --lk-motion-ease: 450ms;
+  --lk-motion-split: 1500ms;
+  --lk-motion-spring-decay: 5.2;
+  --lk-motion-spring-freq: 7;
+  --lk-motion-trail: 9;
+  --lk-motion-trail-dt: 70ms;
+  --lk-motion-pulse: 4;
+  --lk-role-fast: #f0dcae;
+  --lk-role-small: #8fdcec;
+  --lk-role-large: #e6cd96;
+  --lk-role-council: #c9d6ff;
+  --lk-role-agent: #f3b8a0;
+  --lk-provider-local: #8fdcec;
+  --lk-provider-anthropic: #f0dcae;
+  --lk-provider-openai: #bfe8d4;
+  --lk-provider-google: #a9c8ff;
+  --lk-provider-groq: #f6e3b4;
+  --lk-provider-opencode: #d6c8ff;
+  --lk-provider-multi: #e6cd96;
+}
+/* lanes-kit theme: dash. Tokens and structure for .lk-root[data-lk-theme='dash']. Load after lanes-kit.base.css. */
+.lk-root[data-lk-theme='dash'] {
+  --lk-font: 'Hanken Grotesk', 'Avenir Next', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --lk-display: 'Cormorant Garamond', 'Baskerville', 'Didot', Georgia, serif;
+  --lk-mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+  --lk-bg: #0c0c0a; --lk-panel: rgba(255, 246, 224, 0.035); --lk-fg: #ece8df; --lk-muted: #ada594;
+  --lk-border: rgba(240, 220, 174, 0.16); --lk-faint: #2b2820; --lk-accent: #e6cd96; --lk-gold: #f0dcae;
+  --lk-ok: #9fdcc0; --lk-warn: #f0c27a; --lk-bad: #ef8a76; --lk-info: #8fdcec; --lk-lock: #c9b8ff;
+  --lk-radius: 14px;
+  background: radial-gradient(120% 90% at 30% 0%, #1a1813 0%, #0c0c0a 55%, #070706 100%);
+}
+.lk-root[data-lk-theme='dash'] { --lk-solid: #15130f; }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='dash'] .lk-cap-lead { font-size: 23px; font-weight: 600; line-height: 1.22; }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='dash'] .lk-chip { border-color: rgba(240, 220, 174, 0.16); border-top-color: rgba(255, 240, 205, 0.3); background-image: linear-gradient(180deg, rgba(255, 244, 216, 0.06), rgba(255, 244, 216, 0) 60%); }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='dash'] .lk-know-item { background-image: linear-gradient(180deg, rgba(255, 244, 216, 0.05), rgba(255, 244, 216, 0) 42%); border-color: rgba(240, 220, 174, 0.14); border-top-color: rgba(255, 240, 205, 0.28); box-shadow: none; }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='dash'] .lk-sheet { border-top-color: rgba(255, 240, 205, 0.34); }
+/* dash: champagne gold reads as light (bright on black, a light rim), glass cards with a top sheen */
+.lk-root[data-lk-theme='dash'] .lk-entry {
+  background-image: linear-gradient(180deg, rgba(255, 244, 216, 0.06), rgba(255, 244, 216, 0) 42%);
+  border-color: rgba(240, 220, 174, 0.14); border-top-color: rgba(255, 240, 205, 0.32);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+.lk-root[data-lk-theme='dash'] .lk-epoch { color: #1a160d; background: color-mix(in srgb, var(--lk-gold) 78%, transparent); border-color: #fff1cf; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55); }
+.lk-root[data-lk-theme='dash'] .lk-model { font-size: 18px; font-weight: 600; letter-spacing: 0.01em; }
+.lk-root[data-lk-theme='dash'] .lk-call-state { font-size: 20px; font-weight: 600; color: var(--lk-gold); }
+.lk-root[data-lk-theme='dash'] .lk-said { font-size: 17px; }
+.lk-root[data-lk-theme='dash'] .lk-head { border-bottom-color: rgba(240, 220, 174, 0.22); }
+.lk-root[data-lk-theme='dash'] .lk-micro { color: var(--lk-gold); opacity: 0.85; }

@@ -1,8 +1,8 @@
-/*! lanes-kit 0.1.0 | MIT | Kevin Rajan. Bundles thinking-orbs/engine (MIT, Jakub Antalik). */
+/*! lanes-kit 0.1.0 | MIT | Kevin Rajan. Bundles thinking-orbs/engine (MIT, Jakub Antalik) and ice-orb (MIT, Kevin Rajan). */
 
 // node_modules/thinking-orbs/dist/index-B8WsUNf5.js
-function lerp(a, b, f3) {
-  return a + (b - a) * f3;
+function lerp(a, b, f) {
+  return a + (b - a) * f;
 }
 function frac(x) {
   return x - Math.floor(x);
@@ -450,8 +450,8 @@ function polyPath(verts) {
     L.push(l);
     total += l;
   }
-  return (f3) => {
-    let target = f3 * total;
+  return (f) => {
+    let target = f * total;
     let i = 0;
     while (target > L[i] && i < V - 1) {
       target -= L[i];
@@ -463,8 +463,8 @@ function polyPath(verts) {
     return [a[0] + (b[0] - a[0]) * ff, a[1] + (b[1] - a[1]) * ff];
   };
 }
-var CIRCLE = (f3) => {
-  const a = -Math.PI / 2 + f3 * 2 * Math.PI;
+var CIRCLE = (f) => {
+  const a = -Math.PI / 2 + f * 2 * Math.PI;
   return [Math.cos(a) * 0.24, Math.sin(a) * 0.24];
 };
 var TRIANGLE = polyPath([
@@ -499,9 +499,9 @@ var frameMorph = (size, t, o) => {
   const M = 160;
   const pts = [];
   for (let i = 0; i < M; i++) {
-    const f3 = i / M;
-    const a = pA(f3);
-    const b = pB(f3);
+    const f = i / M;
+    const a = pA(f);
+    const b = pB(f);
     pts.push([(a[0] + (b[0] - a[0]) * m) * sprd, (a[1] + (b[1] - a[1]) * m) * sprd]);
   }
   const L = [];
@@ -528,9 +528,9 @@ var frameMorph = (size, t, o) => {
     }
     const a = pts[seg];
     const b = pts[(seg + 1) % M];
-    const f3 = L[seg] ? Math.min(1, (target - acc) / L[seg]) : 0;
-    const x = (a[0] + (b[0] - a[0]) * f3) * pulse;
-    const y = (a[1] + (b[1] - a[1]) * f3) * pulse;
+    const f = L[seg] ? Math.min(1, (target - acc) / L[seg]) : 0;
+    const x = (a[0] + (b[0] - a[0]) * f) * pulse;
+    const y = (a[1] + (b[1] - a[1]) * f) * pulse;
     dots.push({
       x: c2 + x * size,
       y: c2 + y * size,
@@ -638,10 +638,10 @@ var frameRibbon = (size, t, o) => {
   const baseR = o.faceOn ? R / (1 + 0.85 * wobAmp) : R;
   const baseLanes = o.lanes ?? 5;
   const segs = o.segs ?? 88;
-  const lanes = Math.max(1, Math.round(baseLanes * (o.bandMul ?? 1)));
-  for (let w = 0; w < lanes; w++) {
-    const laneOff = (w - (lanes - 1) / 2) * 0.075;
-    const edge = Math.abs(w - (lanes - 1) / 2) / Math.max(1, (lanes - 1) / 2);
+  const lanes2 = Math.max(1, Math.round(baseLanes * (o.bandMul ?? 1)));
+  for (let w = 0; w < lanes2; w++) {
+    const laneOff = (w - (lanes2 - 1) / 2) * 0.075;
+    const edge = Math.abs(w - (lanes2 - 1) / 2) / Math.max(1, (lanes2 - 1) / 2);
     for (let k = 0; k < segs; k++) {
       const a = k / segs * 2 * Math.PI;
       const wob = (0.16 * Math.sin(a * 3 - t * 1.7 + w * 0.22) + 0.07 * Math.sin(a * 5 + t * 1.1)) * (o.wobMul ?? 1);
@@ -726,10 +726,10 @@ var frameWeb = (size, t, o) => {
     const a = Math.floor(hashD(seg, s * 3.1 + 1.7) * nodeN);
     const b = Math.floor(hashD(seg, s * 5.7 + 4.2) * nodeN);
     if (a === b) continue;
-    const f3 = frac(t * 0.55 + s * 7.31);
-    const x = lerp(nodes[a][0], nodes[b][0], f3);
-    const y = lerp(nodes[a][1], nodes[b][1], f3);
-    const z = lerp(nodes[a][2], nodes[b][2], f3);
+    const f = frac(t * 0.55 + s * 7.31);
+    const x = lerp(nodes[a][0], nodes[b][0], f);
+    const y = lerp(nodes[a][1], nodes[b][1], f);
+    const z = lerp(nodes[a][2], nodes[b][2], f);
     const l = Math.max(1e-6, Math.sqrt(x * x + y * y + z * z));
     const [px, py, zr] = pt(x / l, y / l, z / l);
     const depth = (zr + 1) / 2;
@@ -857,7 +857,7 @@ var springK = (x, decay = 6.5, freq = 9) => {
   return x >= 1 ? 1 : 1 - Math.exp(-decay * x) * Math.cos(freq * x) * Math.pow(1 - x, 0.3);
 };
 var lerp2 = (a, b, k) => a + (b - a) * k;
-var win = (t, a, b, f3) => prog(t, a, a + f3) * (1 - prog(t, b - f3, b));
+var win = (t, a, b, f) => prog(t, a, a + f) * (1 - prog(t, b - f, b));
 var n = (v) => {
   const s = (Math.round(v * 10) / 10).toFixed(1);
   return s === "-0.0" ? "0.0" : s;
@@ -1001,73 +1001,141 @@ var thinkingOrbsAdapter = {
   }
 };
 
-// src/adapters/ice-orb/ice-orb.js
-var CORE = Object.freeze(["#ffffff", "#d6e6ff", "#7fa3d6"]);
-var LOOKS = Object.freeze({
-  canvas: { haloK: 3.4, haloA: 0.55, bloomK: 1.9, bloomA: 0.6, glowMid: 0.32, rings: 2, ring: "#cfe0ff", ringGrow: 0.9, ringA: 0.7 },
-  hero: { haloK: 3.2, haloA: 0.5, bloomK: 1.8, bloomA: 0.55, glowMid: 0.3, rings: 3, ring: "#e08a5e", ringGrow: 1.1, ringA: 0.8 }
-});
-var ICE_THEME = Object.freeze({ halo: "#9fc6ff", haloK: 1, bloom: "#f2f7ff", bloomK: 1, speck: "#0a2a3a", ring: null, rim: null, rimA: 0, shadow: null, shadowA: 0 });
+// node_modules/ice-orb/dist/ice-orb-bare.js
+/*! ice-orb 0.1.0 | MIT | Kevin Rajan */
+var ICE = {
+  core: ["#FFFFFF", "#D6E6FF", "#7FA3D6"],
+  // gradient stops at 0 / 0.55 / 1
+  glowOuter: "#9FC6FF",
+  glowInner: "#F2F7FF",
+  speck: "#0A2A3A",
+  ring: "#CFE0FF"
+};
+var resolveTheme = (theme2) => !theme2 || theme2 === "ice" ? ICE : { ...ICE, ...theme2 };
 function hash(i) {
   let x = (Math.imul(i >>> 0, 2654435761) ^ 2654435769) >>> 0;
-  x = (x ^ x >>> 15) >>> 0;
+  x ^= x >>> 15;
   x = Math.imul(x, 2246822519) >>> 0;
-  x = (x ^ x >>> 13) >>> 0;
-  return x % 1e4 / 1e4;
+  x ^= x >>> 13;
+  return (x >>> 0) % 1e4 / 1e4;
 }
-var breath = (t, talk2 = 0) => 1 + 0.03 * Math.sin(t * 2.1) + 0.08 * talk2 * Math.abs(Math.sin(t * 17));
-var f = (v) => (Math.round(v * 10) / 10).toFixed(1);
-var f2 = (v) => (Math.round(v * 100) / 100).toFixed(2);
-function glow(cx, cy, r, c, o, id, mid) {
-  if (o <= 3e-3) return "";
-  return `<defs><radialGradient id="${id}" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${c}" stop-opacity="0.85"/><stop offset="0.35" stop-color="${c}" stop-opacity="${mid}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs><circle cx="${f(cx)}" cy="${f(cy)}" r="${f(Math.max(0.01, r))}" fill="url(#${id})" opacity="${f2(o)}"/>`;
-}
-function iceOrbSvg(cx, cy, r, i) {
-  const o = i.o ?? 1;
-  if (o <= 3e-3) return "";
-  const t = i.t;
-  const l = i.look ?? LOOKS.canvas;
-  const th = { ...ICE_THEME, ...i.theme ?? {} };
-  const id = i.id ?? "ice";
-  const rr = r * breath(t, i.talk ?? 0);
-  const v = [glow(cx, cy, rr * l.haloK, th.halo, l.haloA * th.haloK * o, `${id}g0`, l.glowMid), glow(cx, cy, rr * l.bloomK, th.bloom, l.bloomA * th.bloomK * o, `${id}g1`, l.glowMid)];
-  if (th.shadowA > 0) {
-    v.push(`<defs><radialGradient id="${id}sh" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${th.shadow}" stop-opacity="1"/><stop offset="0.6" stop-color="${th.shadow}" stop-opacity="0.35"/><stop offset="1" stop-color="${th.shadow}" stop-opacity="0"/></radialGradient></defs><ellipse cx="${f(cx)}" cy="${f(cy + rr * 0.16)}" rx="${f(rr * 1.22)}" ry="${f(rr * 1.18)}" fill="url(#${id}sh)" opacity="${f2(th.shadowA * o)}"/>`);
+var r3 = (x) => Math.round(x * 1e3) / 1e3;
+var MODE_LEVELS = {
+  idle: { listen: 0, talk: 0, think: 0 },
+  listening: { listen: 1, talk: 0, think: 0 },
+  thinking: { listen: 0, talk: 0, think: 1 },
+  talking: { listen: 0, talk: 1, think: 0 }
+};
+function orbScene(state, t) {
+  const { cx = 0, cy = 0, radius = 46, listen = 0, talk: talk2 = 0, think = 0, opacity = 1, theme: theme2 } = state;
+  const th = resolveTheme(theme2);
+  const o = opacity;
+  if (o <= 3e-3) return [];
+  const br = 1 + 0.03 * Math.sin(t * 2.1) + 0.08 * talk2 * Math.abs(Math.sin(t * 17));
+  const r = radius * br;
+  const out = [
+    { k: "glow", cx, cy, r: r * 3.4, color: th.glowOuter, opacity: 0.55 * o },
+    { k: "glow", cx, cy, r: r * 1.9, color: th.glowInner, opacity: 0.6 * o },
+    { k: "core", cx, cy, r, opacity: o, stops: th.core }
+  ];
+  const spin = 1 + 1.6 * think;
+  for (let i = 0; i < 9; i++) {
+    const a = t * spin * (0.9 + 0.13 * i) + i * 0.7;
+    const rad = r * (0.32 + 0.38 * hash(i));
+    out.push({ k: "dot", cx: cx + rad * Math.cos(a), cy: cy + rad * Math.sin(a) * 0.8, r: r * 0.06, fill: th.speck, opacity: 0.22 * o });
   }
-  v.push(`<defs><radialGradient id="${id}core" cx="0.4" cy="0.36" r="0.7"><stop offset="0" stop-color="${CORE[0]}"/><stop offset="0.55" stop-color="${CORE[1]}"/><stop offset="1" stop-color="${CORE[2]}"/></radialGradient></defs><circle cx="${f(cx)}" cy="${f(cy)}" r="${f(Math.max(0.01, rr))}" fill="url(#${id}core)" opacity="${f2(o)}"/>`);
-  if (th.rimA > 0) v.push(`<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(Math.max(0.01, rr - 0.5))}" fill="none" stroke="${th.rim}" stroke-width="1" opacity="${f2(th.rimA * o)}"/>`);
-  for (let k = 0; k < 9; k++) {
-    const a = t * (0.9 + 0.13 * k) + k * 0.7;
-    const rad = rr * (0.32 + 0.38 * hash(k));
-    v.push(`<circle cx="${f(cx + rad * Math.cos(a))}" cy="${f(cy + rad * Math.sin(a) * 0.8)}" r="${f(Math.max(0.01, rr * 0.06))}" fill="${th.speck}" opacity="${f2(0.22 * o)}"/>`);
-  }
-  const listen = i.listen ?? 0;
   if (listen > 0.01) {
-    for (let j = 0; j < l.rings; j++) {
-      const ph = ((t * 0.9 + j / l.rings) % 1 + 1) % 1;
-      v.push(`<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(Math.max(0.01, rr * (1.15 + l.ringGrow * ph)))}" fill="none" stroke="${th.ring ?? l.ring}" stroke-width="2.5" opacity="${f2(listen * (1 - ph) * l.ringA * o)}"/>`);
+    for (let j = 0; j < 2; j++) {
+      const ph = (t * 0.9 + j * 0.5) % 1;
+      out.push({ k: "ring", cx, cy, r: r * (1.15 + 0.9 * ph), stroke: th.ring, width: 2.5, dash: null, opacity: listen * (1 - ph) * 0.7 * o });
     }
   }
-  return v.join("");
+  return out;
+}
+var fmt = (n3) => String(r3(n3));
+function sceneToSVG(scene, id = "io") {
+  const defs = [];
+  const body2 = [];
+  let gi = 0;
+  let coreDef = false;
+  for (const p of scene) {
+    if (p.opacity <= 3e-3) continue;
+    if (p.k === "glow") {
+      const gid = `${id}-g${gi++}`;
+      defs.push(`<radialGradient id="${gid}" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${p.color}" stop-opacity="0.85"/><stop offset="0.35" stop-color="${p.color}" stop-opacity="0.32"/><stop offset="1" stop-color="${p.color}" stop-opacity="0"/></radialGradient>`);
+      body2.push(`<circle cx="${fmt(p.cx)}" cy="${fmt(p.cy)}" r="${fmt(p.r)}" fill="url(#${gid})" opacity="${fmt(p.opacity)}"/>`);
+    } else if (p.k === "core") {
+      const gid = `${id}-core`;
+      if (!coreDef) {
+        coreDef = true;
+        defs.push(`<radialGradient id="${gid}" cx="0.4" cy="0.36" r="0.7"><stop offset="0" stop-color="${p.stops[0]}"/><stop offset="0.55" stop-color="${p.stops[1]}"/><stop offset="1" stop-color="${p.stops[2]}"/></radialGradient>`);
+      }
+      body2.push(`<circle cx="${fmt(p.cx)}" cy="${fmt(p.cy)}" r="${fmt(p.r)}" fill="url(#${gid})" opacity="${fmt(p.opacity)}"/>`);
+    } else if (p.k === "dot") {
+      body2.push(`<circle cx="${fmt(p.cx)}" cy="${fmt(p.cy)}" r="${fmt(p.r)}" fill="${p.fill}" opacity="${fmt(p.opacity)}"/>`);
+    } else if (p.k === "ring") {
+      const extra = p.dash ? ` stroke-dasharray="${p.dash}"` : "";
+      body2.push(`<circle cx="${fmt(p.cx)}" cy="${fmt(p.cy)}" r="${fmt(p.r)}" fill="none" stroke="${p.stroke}" stroke-width="${p.width}"${extra} opacity="${fmt(p.opacity)}"/>`);
+    }
+  }
+  return `<defs>${defs.join("")}</defs>${body2.join("")}`;
+}
+var lanes = null;
+function needLanes() {
+  if (!lanes) throw new Error('IceOrb: lanes requested but the lanes module is not loaded. Import "ice-orb" (full) instead of "ice-orb/bare".');
+  return lanes;
+}
+function levelsFor(state = "idle") {
+  return MODE_LEVELS[state] || MODE_LEVELS.idle;
+}
+function renderIceOrbSVG(state = {}, t = 0) {
+  const radius = state.radius ?? 46;
+  const lanesOn = state.lanes ? state.lanes === true ? needLanes().DEFAULT_LANES : state.lanes : null;
+  const size = state.size ?? Math.ceil((lanesOn ? 2 * 160 / 40 * radius + 2 * 30 * radius / 46 : 7 * radius) * 1) + 8;
+  const cx = state.cx ?? size / 2;
+  const cy = state.cy ?? size / 2;
+  const lv = { ...levelsFor(state.state), ...pick(state, ["listen", "talk", "think"]) };
+  const base = { cx, cy, radius, opacity: state.opacity ?? 1, theme: state.theme };
+  const scene = [];
+  if (lanesOn) scene.push(...needLanes().laneScene({ ...base, lanes: lanesOn, split: state.split ?? 1, busy: state.busy || {} }, t));
+  scene.push(...orbScene({ ...base, ...lv }, t));
+  const inner = sceneToSVG(scene, state.id || "io");
+  if (state.bare) return inner;
+  const bg = state.background ? `<rect width="${size}" height="${size}" fill="${state.background}"/>` : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">${bg}${inner}</svg>`;
+}
+function pick(o, ks) {
+  const r = {};
+  for (const k of ks) if (o[k] !== void 0) r[k] = o[k];
+  return r;
 }
 
 // src/adapters/ice-orb.js
-var ICE_INPUT = Object.freeze({ listening: "listen", "barge-in": "listen", speaking: "talk", answered: "talk" });
-var env = (state, which) => ICE_INPUT[state] === which ? 1 : 0;
+var ICE_INPUT = Object.freeze({
+  listening: "listen",
+  "barge-in": "listen",
+  speaking: "talk",
+  answered: "talk",
+  thinking: "think",
+  dispatching: "think",
+  working: "think",
+  searching: "think",
+  escalating: "think",
+  council: "think"
+});
+var level = (state, which) => ICE_INPUT[state] === which ? 1 : 0;
 var iceOrbAdapter = {
   name: "ice-orb",
-  ethos: "One ice-white glass sphere: breath, nine drifting specks, listen rings, a talking flutter. Continuous envelopes, no modes.",
+  ethos: "One ice-white glass sphere: breath, nine drifting specks, listen rings, a talking flutter, a quicker drift while thinking. Continuous levels, no modes.",
   modeOf: (state) => ICE_INPUT[state] ? `ice-${ICE_INPUT[state]}` : "ice-rest",
   pad: (size) => size * 0.9,
   marks(state, t, o) {
     const ease = o.theme?.motion?.ease ?? 0.44;
     const x = o.reduce || o.prev == null || o.since == null ? 1 : io(clamp01((t - o.since) / ease));
-    const mixEnv = (which) => env(o.prev, which) * (1 - x) + env(state, which) * x;
-    const listen = o.reduce ? 0 : mixEnv("listen");
-    const talk2 = o.reduce ? 0 : mixEnv("talk");
-    const theme2 = state === "error" ? { halo: o.theme.bad, bloom: "#ffe8e4" } : {};
+    const mixed = (which) => o.reduce ? 0 : level(o.prev, which) * (1 - x) + level(state, which) * x;
+    const theme2 = state === "error" ? { glowOuter: o.theme.bad, glowInner: "#ffe8e4" } : void 0;
     const id = `ice${Math.round(o.cx)}x${Math.round(o.cy)}`;
-    return `<g data-orb="${state}" data-orb-mode="${this.modeOf(state)}">` + iceOrbSvg(o.cx, o.cy, o.size / 2, { t: o.reduce ? 0.6 : t, listen, talk: talk2, look: LOOKS.canvas, theme: theme2, id }) + "</g>";
+    return `<g data-orb="${state}" data-orb-mode="${this.modeOf(state)}">` + renderIceOrbSVG({ cx: o.cx, cy: o.cy, radius: o.size / 2, listen: mixed("listen"), talk: mixed("talk"), think: mixed("think"), theme: theme2, id, bare: true }, o.reduce ? 0.6 : t) + "</g>";
   }
 };
 
@@ -1371,7 +1439,7 @@ function normalize(input, config = []) {
   const cfgs = Array.isArray(config) ? config : [];
   const ids = [...cfgs.map((c) => String(c.id ?? c.author)), ...Object.keys(states), ...entries.map((e) => String(e.author))];
   const seen = /* @__PURE__ */ new Set();
-  const lanes = [];
+  const lanes2 = [];
   for (const id of ids) {
     if (!id || id === "undefined" || seen.has(id)) continue;
     seen.add(id);
@@ -1401,7 +1469,7 @@ function normalize(input, config = []) {
     const prog2 = own.filter((e) => e.kind === "progress").pop();
     if (prog2) progress = Number(prog2.progress ?? 0);
     const block = blocked.filter((b) => String(b.author) === id).pop();
-    lanes.push({
+    lanes2.push({
       id,
       role: inferRole(id, cfg.role),
       model: cfg.model ?? null,
@@ -1417,10 +1485,10 @@ function normalize(input, config = []) {
       away: Boolean(base.away)
     });
   }
-  return { epoch: Number(src.epoch ?? 0), entries, lanes, open: true, council: src.council ?? null };
+  return { epoch: Number(src.epoch ?? 0), entries, lanes: lanes2, open: true, council: src.council ?? null };
 }
 function fromLaneStatus(src) {
-  const lanes = src.lanes.map((l, i) => {
+  const lanes2 = src.lanes.map((l, i) => {
     const id = l.id ?? `${l.role}:${l.model ?? i}`;
     const cfg = { id, role: l.role, model: l.resolved ?? l.model };
     return {
@@ -1439,7 +1507,7 @@ function fromLaneStatus(src) {
       away: false
     };
   });
-  return { epoch: Number(src.epoch ?? 0), entries: [], lanes, open: src.open !== false, council: null };
+  return { epoch: Number(src.epoch ?? 0), entries: [], lanes: lanes2, open: src.open !== false, council: null };
 }
 
 // src/fx.js
@@ -1519,7 +1587,7 @@ function fxFrom(reads) {
   for (let i = 1; i < reads.length; i++) out.push(...fxFromReads(reads[i - 1].read, reads[i].read, reads[i].at));
   return out;
 }
-var liveFx = (fx, t, slack = 0) => (fx ?? []).filter((f3) => f3.at <= t && t - f3.at <= (FX_DUR[f3.kind] ?? 1) + slack);
+var liveFx = (fx, t, slack = 0) => (fx ?? []).filter((f) => f.at <= t && t - f.at <= (FX_DUR[f.kind] ?? 1) + slack);
 
 // src/orbit.js
 var ORBIT_R = Object.freeze({ fast: 60, small: 76, large: 92, council: 108, agent: 120 });
@@ -1553,16 +1621,16 @@ function laneClock(lane, t) {
   }
   return t - lost;
 }
-function orbitLayout(lanes, t, reduce = false, splitT = t, motion) {
+function orbitLayout(lanes2, t, reduce = false, splitT = t, motion) {
   const roleLanes = /* @__PURE__ */ new Map();
-  for (const l of lanes) if (!(l.state === "failed" && !(l.hold ?? []).length)) {
+  for (const l of lanes2) if (!(l.state === "failed" && !(l.hold ?? []).length)) {
     if (!roleLanes.has(l.role)) roleLanes.set(l.role, []);
     roleLanes.get(l.role).push(l);
   }
   const total = [...roleLanes.values()].reduce((a, b) => a + b.length, 0);
   const parked = /* @__PURE__ */ new Map();
   let k = 0;
-  return lanes.map((lane) => {
+  return lanes2.map((lane) => {
     const r = orbitRadius(lane.role);
     const split = reduce ? lane.retiredAt != null && splitT >= lane.retiredAt + RETIRE_S ? 0 : 1 : laneSplit(lane, splitT, motion);
     if (lane.state === "failed" && !(lane.hold ?? []).length) {
@@ -1590,8 +1658,8 @@ function orbitLayout(lanes, t, reduce = false, splitT = t, motion) {
     return { id: lane.id, role: lane.role, r, split, theta, x: r * split * Math.sin(theta), y: r * split * Math.cos(theta), parked: false };
   });
 }
-function trailPoint(lane, lanes, t, dt, splitT = t, motion) {
-  const s = orbitLayout(lanes, t - dt, false, splitT - dt, motion).find((p) => p.id === lane.id);
+function trailPoint(lane, lanes2, t, dt, splitT = t, motion) {
+  const s = orbitLayout(lanes2, t - dt, false, splitT - dt, motion).find((p) => p.id === lane.id);
   return s ? { x: s.x, y: s.y, split: s.split } : { x: 0, y: 0, split: 0 };
 }
 var ROLE_SHAPE = { fast: "diamond", small: "circle", large: "square", council: "triangle", agent: "hex" };
@@ -1665,7 +1733,7 @@ function hueAt(th, lane, t) {
   else if ((lane.prevState === "timeout" || lane.prevState === "failed") && lane.stateAt != null && t - lane.stateAt < ease) c = mix(th.bad, c, io(clamp01((t - lane.stateAt) / ease)));
   return c;
 }
-function planetMarks(lane, s, lanes, t, th, o, st, tug) {
+function planetMarks(lane, s, lanes2, t, th, o, st, tug) {
   const c = hueAt(th, lane, st);
   const a = clamp01(s.split * 1.6);
   if (a <= 3e-3) return "";
@@ -1693,7 +1761,7 @@ function planetMarks(lane, s, lanes, t, th, o, st, tug) {
     const grow = busy ? 1.6 : 1;
     const count = Math.round(m.trail * grow);
     const pts = [{ x: s.x, y: s.y, split: s.split }];
-    for (let k = 1; k <= count; k++) pts.push(trailPoint(lane, lanes, t, k * m.trailDt * stretch, st, m));
+    for (let k = 1; k <= count; k++) pts.push(trailPoint(lane, lanes2, t, k * m.trailDt * stretch, st, m));
     out.push(trail(th, pts, c));
   }
   if (busy) {
@@ -1738,8 +1806,8 @@ function planetMarks(lane, s, lanes, t, th, o, st, tug) {
   }
   return `<g class="lk-planet" data-lane="${esc(lane.id)}" data-state="${esc(lane.state ?? "idle")}" opacity="${n2(a)}">${title}${out.join("")}</g>`;
 }
-function tracks(lanes, layout, th) {
-  const roles = [...new Set(lanes.map((l) => l.role))];
+function tracks(lanes2, layout, th) {
+  const roles = [...new Set(lanes2.map((l) => l.role))];
   return roles.map((role) => {
     const split = Math.max(...layout.filter((p) => p.role === role).map((p) => Math.min(1, p.split)));
     if (split <= 3e-3) return "";
@@ -1787,10 +1855,10 @@ function flight(th, path, a, dur, t, c, kind, voidAt) {
   out.push(packetDot(th, C + p.x, C + p.y, c, kind, op));
   return out.join("");
 }
-function laneById(lanes, id) {
-  return lanes.find((l) => l.id === id);
+function laneById(lanes2, id) {
+  return lanes2.find((l) => l.id === id);
 }
-function fxMarks(view, lanes, layoutAt, t, th, o) {
+function fxMarks(view, lanes2, layoutAt, t, th, o) {
   const fx = view.fx ?? [];
   if (!fx.length || o.reduce) return { under: "", over: "", tug: /* @__PURE__ */ new Map(), landed: [] };
   const under = [];
@@ -1798,30 +1866,30 @@ function fxMarks(view, lanes, layoutAt, t, th, o) {
   const landed = [];
   const tug = /* @__PURE__ */ new Map();
   const posAt = (id, time) => {
-    const i = lanes.findIndex((l) => l.id === id);
+    const i = lanes2.findIndex((l) => l.id === id);
     if (i < 0) return null;
     const p = layoutAt(time)[i];
     return { x: p.x, y: p.y };
   };
-  const bumps = fx.filter((f3) => f3.kind === "bump");
-  const voidFor = (f3) => bumps.find((b) => b.at > f3.at && b.epoch > (f3.epoch ?? 0))?.at ?? null;
+  const bumps = fx.filter((f) => f.kind === "bump");
+  const voidFor = (f) => bumps.find((b) => b.at > f.at && b.epoch > (f.epoch ?? 0))?.at ?? null;
   const flightDur = FX_DUR.packet;
-  for (const f3 of fx) {
-    const age = t - f3.at;
-    const lane = laneById(lanes, f3.lane);
+  for (const f of fx) {
+    const age = t - f.at;
+    const lane = laneById(lanes2, f.lane);
     const c = lane ? hueAt(th, lane, t) : th.accent;
-    if (["packet", "correct", "verdict", "progress", "verify"].includes(f3.kind) && age <= flightDur + 0.5) {
-      const from = f3.kind === "verdict" ? { x: 0, y: ORB * 0.5 } : posAt(f3.lane, f3.at);
+    if (["packet", "correct", "verdict", "progress", "verify"].includes(f.kind) && age <= flightDur + 0.5) {
+      const from = f.kind === "verdict" ? { x: 0, y: ORB * 0.5 } : posAt(f.lane, f.at);
       if (from) {
-        const col = f3.kind === "verify" ? th.ok : f3.kind === "correct" ? th.warn : f3.kind === "verdict" ? th.ok : c;
-        over.push(flight(th, toSlate(from), f3.at, flightDur, t, col, f3.entry, voidFor(f3)));
-        const v = voidFor(f3);
-        if (v == null || v > f3.at + flightDur) landed.push({ at: f3.at + flightDur, c: col });
+        const col = f.kind === "verify" ? th.ok : f.kind === "correct" ? th.warn : f.kind === "verdict" ? th.ok : c;
+        over.push(flight(th, toSlate(from), f.at, flightDur, t, col, f.entry, voidFor(f)));
+        const v = voidFor(f);
+        if (v == null || v > f.at + flightDur) landed.push({ at: f.at + flightDur, c: col });
       }
     }
-    if (f3.kind === "verify" && age <= FX_DUR.verify) {
-      const p = posAt(f3.lane, t);
-      const q = posAt(f3.target, t);
+    if (f.kind === "verify" && age <= FX_DUR.verify) {
+      const p = posAt(f.lane, t);
+      const q = posAt(f.target, t);
       if (p) {
         const k = io(clamp01(age / 0.45));
         const fade = 1 - prog(age, 0.9, 1.4);
@@ -1831,8 +1899,8 @@ function fxMarks(view, lanes, layoutAt, t, th, o) {
         if (q) under.push(`<line x1="${n(C + p.x)}" y1="${n(C + p.y)}" x2="${n(C + q.x)}" y2="${n(C + q.y)}" stroke="${th.ok}" stroke-width="1" stroke-dasharray="1.5 3" stroke-opacity="${n2(0.7 * (1 - prog(age, 0.5, 1)) * prog(age, 0, 0.2))}"/>`);
       }
     }
-    if (f3.kind === "correct" && f3.target && f3.target !== f3.lane && age <= FX_DUR.correct) {
-      const q = posAt(f3.target, t);
+    if (f.kind === "correct" && f.target && f.target !== f.lane && age <= FX_DUR.correct) {
+      const q = posAt(f.target, t);
       if (q) {
         const k = io(clamp01(age / 0.45));
         const fade = 1 - prog(age, 0.7, 1.2);
@@ -1843,20 +1911,20 @@ function fxMarks(view, lanes, layoutAt, t, th, o) {
         );
       }
     }
-    if (f3.kind === "escalate" && age <= FX_DUR.escalate + 0.4) {
-      const p = posAt(f3.lane, f3.at);
-      const q = f3.target ? posAt(f3.target, Math.min(t, f3.at + 0.75)) : { x: 0, y: 0 };
+    if (f.kind === "escalate" && age <= FX_DUR.escalate + 0.4) {
+      const p = posAt(f.lane, f.at);
+      const q = f.target ? posAt(f.target, Math.min(t, f.at + 0.75)) : { x: 0, y: 0 };
       if (p && q) {
-        over.push(flight(th, between(p, q), f3.at, 0.75, t, c, "meta", voidFor(f3)));
+        over.push(flight(th, between(p, q), f.at, 0.75, t, c, "meta", voidFor(f)));
         const fl = clamp01((age - 0.75) / 0.6);
         if (fl > 0 && fl < 1) {
-          const qq = posAt(f3.target, t) ?? q;
+          const qq = posAt(f.target, t) ?? q;
           over.push(`<circle cx="${n(C + qq.x)}" cy="${n(C + qq.y)}" r="${n(PLANET * (1.4 + 2.4 * eo(fl)))}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity="${n2(0.9 * (1 - fl))}"/>`);
         }
       }
     }
-    if (f3.kind === "refused" && age <= FX_DUR.refused) {
-      const p = posAt(f3.lane, f3.at);
+    if (f.kind === "refused" && age <= FX_DUR.refused) {
+      const p = posAt(f.lane, f.at);
       if (p) {
         const path = toSlate(p);
         let uHit = 1;
@@ -1886,41 +1954,41 @@ function fxMarks(view, lanes, layoutAt, t, th, o) {
         }
       }
     }
-    if (f3.kind === "bump" && age <= FX_DUR.bump) {
+    if (f.kind === "bump" && age <= FX_DUR.bump) {
       const k = io(clamp01(age / 0.65));
       over.push(`<circle cx="${C}" cy="${C}" r="${n(lerp2(ORB * 0.5, EPOCH_R, k))}" fill="none" stroke="${th.warn}" stroke-width="${n(2.6 - 1.6 * k)}" stroke-opacity="${n2(0.9 * (1 - prog(age, 0.45, FX_DUR.bump)))}"/>`);
     }
-    if (f3.kind === "rebind" && age <= FX_DUR.rebind) {
-      const p = posAt(f3.lane, t);
+    if (f.kind === "rebind" && age <= FX_DUR.rebind) {
+      const p = posAt(f.lane, t);
       if (p) {
         const k = clamp01(age / FX_DUR.rebind);
         over.push(`<circle cx="${n(C + p.x)}" cy="${n(C + p.y)}" r="${n(PLANET * (1.3 + 1.8 * eo(k)))}" fill="none" stroke="${c}" stroke-width="1.4" stroke-dasharray="3 2" stroke-opacity="${n2(0.9 * (1 - k))}"/>`);
       }
     }
-    if (f3.kind === "think" && age <= 0.6 && lane && lane.since != null && Math.abs(f3.at - lane.since) < 0.6) {
+    if (f.kind === "think" && age <= 0.6 && lane && lane.since != null && Math.abs(f.at - lane.since) < 0.6) {
       const k = clamp01(age / 0.6);
       under.push(`<circle cx="${C}" cy="${C}" r="${n(ORB * 0.5 + 6 * eo(k))}" fill="none" stroke="${c}" stroke-width="1.2" stroke-opacity="${n2(0.6 * (1 - k))}"/>`);
     }
-    if (f3.kind === "retire" && age <= FX_DUR.retire + 0.4) {
+    if (f.kind === "retire" && age <= FX_DUR.retire + 0.4) {
       const k = clamp01((age - 0.75) / 0.5);
       if (k > 0 && k < 1) under.push(`<circle cx="${C}" cy="${C}" r="${n(ORB * 0.5 + 2 - 4 * eo(k))}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity="${n2(0.8 * (1 - k))}"/>`);
     }
   }
-  for (const f3 of fx.filter((x) => x.kind === "conflict" && x.target)) {
-    const endF = fx.find((x) => (x.kind === "council-verdict" || x.kind === "council-close" || x.kind === "bump") && x.at > f3.at);
-    const end = endF ? endF.at : f3.at + 4;
+  for (const f of fx.filter((x) => x.kind === "conflict" && x.target)) {
+    const endF = fx.find((x) => (x.kind === "council-verdict" || x.kind === "council-close" || x.kind === "bump") && x.at > f.at);
+    const end = endF ? endF.at : f.at + 4;
     if (t > end + 0.45) continue;
-    const k = io(clamp01((t - f3.at) / 0.45)) * (1 - io(clamp01((t - end) / 0.45)));
+    const k = io(clamp01((t - f.at) / 0.45)) * (1 - io(clamp01((t - end) / 0.45)));
     if (k <= 3e-3) continue;
-    const p = posAt(f3.lane, t);
-    const q = posAt(f3.target, t);
+    const p = posAt(f.lane, t);
+    const q = posAt(f.target, t);
     if (!p || !q) continue;
     const dx = q.x - p.x;
     const dy = q.y - p.y;
     const d = Math.hypot(dx, dy) || 1;
     const pull = 4.5 * k * (0.6 + 0.4 * Math.sin(t * 5));
-    tug.set(f3.lane, { x: dx / d * pull, y: dy / d * pull });
-    tug.set(f3.target, { x: -dx / d * pull, y: -dy / d * pull });
+    tug.set(f.lane, { x: dx / d * pull, y: dy / d * pull });
+    tug.set(f.target, { x: -dx / d * pull, y: -dy / d * pull });
     const pts = [];
     for (let i = 0; i <= 16; i++) {
       const u = i / 16;
@@ -1933,18 +2001,18 @@ function fxMarks(view, lanes, layoutAt, t, th, o) {
 }
 function councilOpen(view, t, o) {
   const fx = view.fx ?? [];
-  const starts = fx.filter((f3) => f3.kind === "council-start" && f3.at <= t);
+  const starts = fx.filter((f) => f.kind === "council-start" && f.at <= t);
   const s = starts[starts.length - 1];
   if (!s) return 0;
-  const close = fx.find((f3) => f3.kind === "council-close" && f3.at >= s.at && f3.at <= t);
+  const close = fx.find((f) => f.kind === "council-close" && f.at >= s.at && f.at <= t);
   return (o.reduce ? 1 : eo(clamp01((t - s.at) / 0.9))) * (close ? 1 - io(clamp01((t - close.at) / 0.6)) : 1);
 }
 function councilMarks(view, t, th, o) {
   const fx = view.fx ?? [];
-  const starts = fx.filter((f3) => f3.kind === "council-start" && f3.at <= t);
+  const starts = fx.filter((f) => f.kind === "council-start" && f.at <= t);
   const s = starts[starts.length - 1];
   if (!s) return "";
-  const close = fx.find((f3) => f3.kind === "council-close" && f3.at >= s.at && f3.at <= t);
+  const close = fx.find((f) => f.kind === "council-close" && f.at >= s.at && f.at <= t);
   if (close && t > close.at + 0.6) return "";
   const appear = (o.reduce ? 1 : eo(clamp01((t - s.at) / 0.9))) * (close ? 1 - io(clamp01((t - close.at) / 0.6)) : 1);
   if (appear <= 3e-3) return "";
@@ -1958,8 +2026,8 @@ function councilMarks(view, t, th, o) {
     return { x: C + R * Math.cos(a), y: C + R * Math.sin(a) };
   };
   const out = [`<circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="${tint}" stroke-width="1.4" stroke-opacity="${n2(0.5 * appear)}"/>`];
-  const rounds = fx.filter((f3) => f3.kind === "council-round" && f3.at >= s.at && f3.at <= t);
-  const verdict = fx.find((f3) => f3.kind === "council-verdict" && f3.at >= s.at && f3.at <= t);
+  const rounds = fx.filter((f) => f.kind === "council-round" && f.at >= s.at && f.at <= t);
+  const verdict = fx.find((f) => f.kind === "council-verdict" && f.at >= s.at && f.at <= t);
   const lastRound = rounds[rounds.length - 1];
   for (let i = 0; i < N; i++) {
     const p = pos(i);
@@ -2001,7 +2069,7 @@ function councilMarks(view, t, th, o) {
 function frameMarks(view, t, th, o, landed) {
   const out = [];
   const fx = view.fx ?? [];
-  const bump = [...fx].reverse().find((f3) => f3.kind === "bump" && f3.at <= t);
+  const bump = [...fx].reverse().find((f) => f.kind === "bump" && f.at <= t);
   const flash = bump && !o.reduce ? 1 - clamp01((t - bump.at) / 0.9) : 0;
   out.push(`<circle class="lk-epoch-ring" cx="${C}" cy="${C}" r="${EPOCH_R}" fill="none" stroke="${mix(th.muted, th.warn, flash)}" stroke-width="${n(0.8 + 1.2 * flash)}" stroke-dasharray="1 3.5" stroke-opacity="${n2(0.4 + 0.5 * flash)}"/>`);
   const epoch = Number(view.epoch ?? 0);
@@ -2020,13 +2088,13 @@ function frameMarks(view, t, th, o, landed) {
     const k = io((t - bump.at) / th.motion.ease);
     out.push(lab(bump.from, 1 - k), lab(epoch, k));
   } else out.push(lab(epoch, 1));
-  let glow2 = "";
+  let glow = "";
   for (const l of landed) {
     const k = (t - l.at) / 0.45;
-    if (k >= 0 && k < 1) glow2 += `<rect x="${n(C - 26 - 5 * eo(k))}" y="${n(SLATE_Y - 9 - 3 * eo(k))}" width="${n(52 + 10 * eo(k))}" height="${n(18 + 6 * eo(k))}" rx="6" fill="none" stroke="${l.c}" stroke-width="1.5" stroke-opacity="${n2(1 - k)}"/>`;
+    if (k >= 0 && k < 1) glow += `<rect x="${n(C - 26 - 5 * eo(k))}" y="${n(SLATE_Y - 9 - 3 * eo(k))}" width="${n(52 + 10 * eo(k))}" height="${n(18 + 6 * eo(k))}" rx="6" fill="none" stroke="${l.c}" stroke-width="1.5" stroke-opacity="${n2(1 - k)}"/>`;
   }
   out.push(
-    glow2,
+    glow,
     `<rect x="${C - 26}" y="${SLATE_Y - 9}" width="52" height="18" rx="4" fill="${th.panel}" stroke="${th.border}" stroke-width="1"/>`,
     `<text x="${C}" y="${SLATE_Y + 3}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="8.5" letter-spacing="1.4" fill="${th.muted}">BOARD</text>`
   );
@@ -2034,28 +2102,28 @@ function frameMarks(view, t, th, o, landed) {
 }
 function renderLaneOrbit(view, t, o = {}) {
   const th = theme(o.theme);
-  const lanes = view?.lanes ?? [];
+  const lanes2 = view?.lanes ?? [];
   const ot = o.orbitT ?? t;
   const size = o.size ?? 240;
   const m = th.motion;
-  const layout = orbitLayout(lanes, ot, o.reduce, t, m);
+  const layout = orbitLayout(lanes2, ot, o.reduce, t, m);
   const memo = /* @__PURE__ */ new Map();
   const layoutAt = (time) => {
-    if (!memo.has(time)) memo.set(time, orbitLayout(lanes, time === t ? ot : time, o.reduce, time, m));
+    if (!memo.has(time)) memo.set(time, orbitLayout(lanes2, time === t ? ot : time, o.reduce, time, m));
     return memo.get(time);
   };
   memo.set(t, layout);
   const call = view?.call ?? {};
   const state = call.state ?? "idle";
-  const fx = fxMarks(view ?? {}, lanes, layoutAt, t, th, o);
+  const fx = fxMarks(view ?? {}, lanes2, layoutAt, t, th, o);
   const seated = councilOpen(view ?? {}, t, o);
-  const planets = lanes.map((l, i) => {
+  const planets = lanes2.map((l, i) => {
     const s = l.role === "council" && seated > 0 ? { ...layout[i], split: layout[i].split * (1 - seated) } : layout[i];
-    return planetMarks(l, s, lanes, ot, th, o, t, fx.tug.get(l.id));
+    return planetMarks(l, s, lanes2, ot, th, o, t, fx.tug.get(l.id));
   }).join("");
   const vh = o.compact ? VIEW : VIEW_H;
   const h = Math.round(size * vh / VIEW);
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes.length} lane${lanes.length === 1 ? "" : "s"}">` + frameMarks(view ?? {}, t, th, o, fx.landed) + tracks(lanes, layout, th) + (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : "") + voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at }) + councilMarks(view ?? {}, t, th, o) + fx.under + planets + fx.over + "</svg>";
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes2.length} lane${lanes2.length === 1 ? "" : "s"}">` + frameMarks(view ?? {}, t, th, o, fx.landed) + tracks(lanes2, layout, th) + (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : "") + voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at }) + councilMarks(view ?? {}, t, th, o) + fx.under + planets + fx.over + "</svg>";
 }
 
 // src/rail.js
@@ -2121,8 +2189,8 @@ function modelHtml(lane, t, th, o) {
   const s = old ? 1 - io(k * 2) : io(k * 2 - 1);
   return `<span class="lk-model lk-flip" style="transform:scaleY(${n2(Math.max(0.02, s))})">${old ? esc(lane.prevLabel) : label}</span>`;
 }
-function noteHtml(lane, t, th, o, lanes) {
-  const roleOf = (id) => (lanes.find((l) => l.id === id)?.role ?? String(id ?? "")).toUpperCase();
+function noteHtml(lane, t, th, o, lanes2) {
+  const roleOf = (id) => (lanes2.find((l) => l.id === id)?.role ?? String(id ?? "")).toUpperCase();
   const ease = th.motion?.ease ?? 0.44;
   const fade = (at) => o.reduce || at == null ? 1 : io(clamp01((t - at) / ease));
   if (lane.state === "blocked") return `<p class="lk-note" data-note="blocked" style="opacity:${n2(fade(lane.stateAt))}"><span class="lk-lock" aria-hidden="true"></span>${esc(lane.note ?? "Blocked by the privacy filter.")}</p>`;
@@ -2132,7 +2200,7 @@ function noteHtml(lane, t, th, o, lanes) {
   if (lane.superseded) return `<p class="lk-note" data-note="replaced" style="opacity:${n2(fade(lane.superseded.at))}">Replaced by ${esc(roleOf(lane.superseded.by))}.</p>`;
   return "";
 }
-function laneRow(lane, t, o = {}, lanes = []) {
+function laneRow(lane, t, o = {}, lanes2 = []) {
   const th = theme(o.theme);
   const c = laneHue(th, lane);
   const rc = roleTint(th, lane.role);
@@ -2156,14 +2224,14 @@ function laneRow(lane, t, o = {}, lanes = []) {
   const prog2 = lane.progress != null ? `<div class="lk-progress" role="progressbar" aria-valuenow="${Math.round(lane.progress * 100)}"><i style="width:${(clamp01(lane.progress) * 100).toFixed(1)}%"></i></div>` : "";
   const collapse = exit < 1 ? `;max-height:${(exit * 140).toFixed(1)}px;overflow:hidden` : "";
   const style = `--lk-c:${c};--lk-rc:${rc};opacity:${n2(rk)};transform:translateX(${n2((1 - rk) * (exit < 1 ? -18 : 18))}px)${collapse}`;
-  return `<li class="lk-row" data-lane="${esc(lane.id)}" data-role="${lane.role}" data-state="${esc(lane.state)}" style="${style}"><div class="lk-row-head"><span class="lk-swatch" aria-hidden="true"><i></i></span><span class="lk-role">${lane.role.toUpperCase()}</span>` + modelHtml(lane, t, th, o) + (badges(lane).length ? `<span class="lk-badges">${badges(lane).map(badgeHtml).join("")}</span>` : "") + pillHtml(lane, t, th, o) + "</div>" + words + prog2 + noteHtml(lane, t, th, o, lanes) + "</li>";
+  return `<li class="lk-row" data-lane="${esc(lane.id)}" data-role="${lane.role}" data-state="${esc(lane.state)}" style="${style}"><div class="lk-row-head"><span class="lk-swatch" aria-hidden="true"><i></i></span><span class="lk-role">${lane.role.toUpperCase()}</span>` + modelHtml(lane, t, th, o) + (badges(lane).length ? `<span class="lk-badges">${badges(lane).map(badgeHtml).join("")}</span>` : "") + pillHtml(lane, t, th, o) + "</div>" + words + prog2 + noteHtml(lane, t, th, o, lanes2) + "</li>";
 }
 function renderLaneRail(view, t, o = {}) {
-  const lanes = view?.lanes ?? [];
-  const rows = lanes.map((l) => laneRow(l, t, o, lanes)).join("");
-  const active = lanes.filter((l) => l.state !== "retired").length;
-  const live = lanes.filter((l) => l.state === "thinking" || l.state === "retrying").length;
-  const count = lanes.length ? `${active} lane${active === 1 ? "" : "s"}${live ? ` \xB7 ${live} thinking` : ""}` : "no lanes yet";
+  const lanes2 = view?.lanes ?? [];
+  const rows = lanes2.map((l) => laneRow(l, t, o, lanes2)).join("");
+  const active = lanes2.filter((l) => l.state !== "retired").length;
+  const live = lanes2.filter((l) => l.state === "thinking" || l.state === "retrying").length;
+  const count = lanes2.length ? `${active} lane${active === 1 ? "" : "s"}${live ? ` \xB7 ${live} thinking` : ""}` : "no lanes yet";
   return `<section class="lk-rail" aria-label="Helper lanes"><header class="lk-head"><span class="lk-micro">HELPER LANES</span><span class="lk-count">${count}</span><span class="lk-epoch" title="Blackboard epoch: bumps on every barge-in">epoch ${Number(view?.epoch ?? 0)}</span></header><ol class="lk-rows">${rows || '<li class="lk-empty">Helper lanes appear here when the voice hands work off.</li>'}</ol></section>`;
 }
 
@@ -2268,7 +2336,7 @@ function feedReduce(prev, read, at = 0) {
   const items = [...byId.values()].sort((a, b) => a.at - b.at || (a.id ?? 1e9) - (b.id ?? 1e9) || (a.key < b.key ? -1 : 1));
   return { epoch, items, bumps };
 }
-var feedFrom = (reads, t = Infinity) => reads.filter((r) => r.at <= t).reduce((f3, r) => feedReduce(f3, r.read, r.at), feedInit());
+var feedFrom = (reads, t = Infinity) => reads.filter((r) => r.at <= t).reduce((f, r) => feedReduce(f, r.read, r.at), feedInit());
 function chainOf(feed, item) {
   const out = [];
   let cur = item;
@@ -2291,13 +2359,13 @@ function supersededOf(feed, laneId) {
 // src/feedView.js
 var STATUS_WORD = { draft: "DRAFT", verified: "VERIFIED", corrected: "CORRECTED" };
 var LAND = FX_DUR.packet;
-function who(author, lanes) {
-  const lane = lanes.find((l) => l.id === author);
+function who(author, lanes2) {
+  const lane = lanes2.find((l) => l.id === author);
   return { name: lane?.label ?? author, role: lane?.role ?? inferRole(author, lane?.role), lane: lane ?? { role: inferRole(author) } };
 }
 var CHECK = (k) => `<svg class="lk-check" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 6.4l2.4 2.4l5.2-5.6" pathLength="1" stroke-dasharray="${n2(k)} 1"/></svg>`;
-function entryHtml(item, feed, lanes, t, th, o, extraOpacity = 1, collapse = 1) {
-  const w = who(item.author, lanes);
+function entryHtml(item, feed, lanes2, t, th, o, extraOpacity = 1, collapse = 1) {
+  const w = who(item.author, lanes2);
   const c = laneHue(th, w.lane);
   const rc = roleTint(th, w.role);
   const ease = th.motion?.ease ?? 0.44;
@@ -2312,17 +2380,17 @@ function entryHtml(item, feed, lanes, t, th, o, extraOpacity = 1, collapse = 1) 
   if (view === "stale") tag = `<span class="lk-tag" data-tag="stale">CANCELLED \xB7 EPOCH ${item.epoch}</span>`;
   else if (view === "dropped") tag = `<span class="lk-tag" data-tag="dropped">LATE \xB7 REFUSED (EPOCH ${item.epoch} &lt; ${item.refusedAt})</span>`;
   else if (view === "blocked") tag = '<span class="lk-tag" data-tag="blocked"><span class="lk-lock" aria-hidden="true"></span>PRIVACY \xB7 NOT SENT</span>';
-  else if (item.kind === "meta") tag = `<span class="lk-tag" data-tag="meta">ESCALATED \u2192 ${esc(who(item.to, lanes).role.toUpperCase())}</span>`;
+  else if (item.kind === "meta") tag = `<span class="lk-tag" data-tag="meta">ESCALATED \u2192 ${esc(who(item.to, lanes2).role.toUpperCase())}</span>`;
   else if (item.kind === "verdict") tag = `<span class="lk-status" data-status="verdict">VERDICT${item.seats ? ` \xB7 ${item.seats} SEATS` : ""}${item.rounds ? ` \xB7 ${item.rounds} ROUNDS` : ""}</span>`;
   else if (item.kind === "progress") tag = `<span class="lk-status" data-status="progress">${Math.round((item.progress ?? 0) * 100)}%</span>`;
   else {
     const shown = item.prevStatus && sinceStatus < 0 ? item.prevStatus : item.status;
     const k = o.reduce || !item.prevStatus ? 1 : io(clamp01(sinceStatus / ease));
     const check = shown === "verified" ? CHECK(o.reduce ? 1 : clamp01(sinceStatus / 0.4)) : "";
-    const word = (s) => `${STATUS_WORD[s] ?? esc(String(s).toUpperCase())}${s === "verified" && item.verifiedBy ? ` BY ${esc(who(item.verifiedBy, lanes).role.toUpperCase())}` : ""}`;
+    const word = (s) => `${STATUS_WORD[s] ?? esc(String(s).toUpperCase())}${s === "verified" && item.verifiedBy ? ` BY ${esc(who(item.verifiedBy, lanes2).role.toUpperCase())}` : ""}`;
     tag = `<span class="lk-status" data-status="${shown}"${k < 1 && shown === item.status ? ` style="opacity:${n2(k)}"` : ""}>${check}${word(shown)}</span>`;
   }
-  const dis = item.disputes != null && view === "current" ? `<span class="lk-tag" data-tag="disputes">DISPUTES ${esc(who(feed.items.find((i) => i.id === item.disputes)?.author, lanes).role.toUpperCase())}</span>` : "";
+  const dis = item.disputes != null && view === "current" ? `<span class="lk-tag" data-tag="disputes">DISPUTES ${esc(who(feed.items.find((i) => i.id === item.disputes)?.author, lanes2).role.toUpperCase())}</span>` : "";
   const conf = item.confidence != null && view === "current" && item.kind !== "progress" ? `<span class="lk-conf" title="confidence">${Math.round(item.confidence * 100)}%</span>` : "";
   const land = o.reduce ? 0 : 1 - clamp01((t - at) / 0.7);
   const sweep = !o.reduce && item.status === "verified" && sinceStatus >= 0 && sinceStatus < 0.7 ? sinceStatus / 0.7 : -1;
@@ -2339,7 +2407,7 @@ function entryHtml(item, feed, lanes, t, th, o, extraOpacity = 1, collapse = 1) 
     const k = o.reduce ? 1 : clamp01((t - at) / ease);
     const strike = Math.round(io(clamp01(k * 1.6)) * 100);
     const slide = io(clamp01((k - 0.3) / 0.7));
-    was = chain.map((old) => `<p class="lk-was" style="opacity:${n2(0.4 + 0.6 * slide)};transform:translateY(${n2((1 - slide) * -10)}px)"><span class="lk-was-tag">${esc(who(old.author, lanes).role.toUpperCase())} ${STATUS_WORD[old.status] ?? ""} \xB7 SUPERSEDED</span><s style="--lk-strike:${strike}%">${esc(old.text)}</s></p>`).join("");
+    was = chain.map((old) => `<p class="lk-was" style="opacity:${n2(0.4 + 0.6 * slide)};transform:translateY(${n2((1 - slide) * -10)}px)"><span class="lk-was-tag">${esc(who(old.author, lanes2).role.toUpperCase())} ${STATUS_WORD[old.status] ?? ""} \xB7 SUPERSEDED</span><s style="--lk-strike:${strike}%">${esc(old.text)}</s></p>`).join("");
     body2 = `<p class="lk-text" style="opacity:${n2(o.reduce ? 1 : io(clamp01(k * 1.4)))}">${esc(item.text)}</p>`;
   }
   let op = inKOp(view, item, t, ease, o);
@@ -2372,7 +2440,7 @@ function sortAt(item, feed) {
 }
 function renderBlackboardFeed(feed, t, o = {}) {
   const th = theme(o.theme);
-  const lanes = o.lanes ?? [];
+  const lanes2 = o.lanes ?? [];
   const ease = th.motion?.ease ?? 0.44;
   const pending = (i) => {
     if (i.view !== "superseded" || o.reduce) return false;
@@ -2396,13 +2464,13 @@ function renderBlackboardFeed(feed, t, o = {}) {
   const html = [];
   if (gone && !o.reduce && t - newest < ease) {
     const k = 1 - io(clamp01((t - newest) / ease));
-    html.push(gone.bump ? "" : entryHtml(gone.item, feed, lanes, t, th, o, k, k));
+    html.push(gone.bump ? "" : entryHtml(gone.item, feed, lanes2, t, th, o, k, k));
   }
   for (const r of tail) {
     if (r.bump) {
       const k = o.reduce ? 1 : eo(clamp01((t - r.bump.at) / ease));
       html.push(`<li class="lk-bump" style="opacity:${n2(k)};--lk-grow:${n2(k)}"><span>${esc(r.bump.reason ?? "barge-in").toUpperCase()} \xB7 EPOCH ${r.bump.epoch}</span></li>`);
-    } else html.push(entryHtml(r.item, feed, lanes, t, th, o));
+    } else html.push(entryHtml(r.item, feed, lanes2, t, th, o));
   }
   const current = shown.filter((i) => i.view === "current" && (o.reduce || t >= i.at + LAND)).length;
   return `<section class="lk-feed" aria-label="Blackboard"><header class="lk-head"><span class="lk-micro">BLACKBOARD</span><span class="lk-count">${current} current</span></header><ol class="lk-entries">${html.join("") || '<li class="lk-empty">Nothing on the board yet.</li>'}</ol></section>`;
@@ -2473,15 +2541,15 @@ function laneIn(lane, t, th, reduce) {
 }
 function councilStatus(view, t, reduce) {
   const fx = view?.fx ?? [];
-  const starts = fx.filter((f3) => f3.kind === "council-start" && f3.at <= t);
+  const starts = fx.filter((f) => f.kind === "council-start" && f.at <= t);
   const s = starts[starts.length - 1];
   if (!s) return null;
-  const close = fx.find((f3) => f3.kind === "council-close" && f3.at >= s.at && f3.at <= t);
-  const verdict = fx.find((f3) => f3.kind === "council-verdict" && f3.at >= s.at && f3.at <= t);
+  const close = fx.find((f) => f.kind === "council-close" && f.at >= s.at && f.at <= t);
+  const verdict = fx.find((f) => f.kind === "council-verdict" && f.at >= s.at && f.at <= t);
   const end = verdict ?? close;
   const k = (reduce ? 1 : io(clamp01((t - s.at) / 0.45))) * (end ? 1 - (reduce ? 1 : io(clamp01((t - end.at - 0.6) / 0.45))) : 1);
   if (k <= 3e-3) return null;
-  const rounds = fx.filter((f3) => f3.kind === "council-round" && f3.at >= s.at && f3.at <= t);
+  const rounds = fx.filter((f) => f.kind === "council-round" && f.at >= s.at && f.at <= t);
   const last = rounds[rounds.length - 1];
   return { label: last ? `COUNCIL ${last.n}/${last.of ?? s.rounds ?? 3}` : "COUNCIL", k, seats: s.seats?.length ?? 3 };
 }
@@ -2496,7 +2564,7 @@ function renderPhoneTop(view, t, o = {}) {
   const council = councilStatus(view, t, o.reduce);
   const cc = council ? `<span class="lk-council-chip" style="opacity:${n2(council.k)};transform:translateY(${n2((1 - council.k) * -4)}px)">${esc(council.label)}</span>` : "";
   const fx = view?.fx ?? [];
-  const bump = [...fx].reverse().find((f3) => f3.kind === "bump" && f3.at <= t);
+  const bump = [...fx].reverse().find((f) => f.kind === "bump" && f.at <= t);
   const flash = bump && !o.reduce ? 1 - clamp01((t - bump.at) / 0.9) : 0;
   const epoch = Number(view?.epoch ?? 0);
   let num = `${epoch}`;
@@ -2521,11 +2589,11 @@ function renderPhoneCaption(view, t, o = {}) {
 }
 function renderLaneChips(view, t, o = {}) {
   const th = theme(o.theme);
-  const lanes = view?.lanes ?? [];
+  const lanes2 = view?.lanes ?? [];
   const ease = th.motion?.ease ?? 0.44;
   const focus = o.ui?.sheet ? o.ui.focus ?? null : null;
   const chips = [];
-  for (const lane of lanes) {
+  for (const lane of lanes2) {
     const k = laneIn(lane, t, th, o.reduce);
     if (k <= 3e-3) continue;
     const c = laneHue(th, lane);
@@ -2538,26 +2606,26 @@ function renderLaneChips(view, t, o = {}) {
     if (flash > 0) style.push(`--lk-flash:${n2(flash)}`);
     chips.push(`<button type="button" class="lk-chip${flash > 0 ? " lk-chip-flash" : ""}" data-lk-chip="${esc(lane.id)}" data-role="${esc(lane.role)}" data-state="${esc(lane.state ?? "idle")}" aria-pressed="${focus === lane.id}" title="${esc(String(lane.role).toUpperCase())} \xB7 ${esc(lane.label ?? lane.id)} \xB7 ${esc(g.word)}" style="${style.join(";")}"><span class="lk-swatch" aria-hidden="true"><i></i></span><span class="lk-chip-name">${esc(shortLabel(lane))}</span><span class="lk-chip-state" role="img" aria-label="${esc(g.word)}"><span class="lk-glyph-wrap"${spin}>${g.g}</span></span></button>`);
   }
-  if (!chips.length) return `<div class="lk-chips lk-chips-empty"><span class="lk-micro">LANES</span><span class="lk-chips-note">${lanes.length ? "All lanes done." : "No helper lanes yet."}</span></div>`;
+  if (!chips.length) return `<div class="lk-chips lk-chips-empty"><span class="lk-micro">LANES</span><span class="lk-chips-note">${lanes2.length ? "All lanes done." : "No helper lanes yet."}</span></div>`;
   return `<div class="lk-chips" role="group" aria-label="Helper lanes">${chips.join("")}</div>`;
 }
-function who2(author, lanes) {
-  const lane = lanes.find((l) => l.id === author);
+function who2(author, lanes2) {
+  const lane = lanes2.find((l) => l.id === author);
   return { lane: lane ?? { id: author, role: inferRole(author) }, role: lane?.role ?? inferRole(author, lane?.role) };
 }
-function statusGlyph(item, t, th, lanes) {
+function statusGlyph(item, t, th, lanes2) {
   const sinceStatus = t - (item.statusAt + LAND);
   const shown = item.prevStatus && sinceStatus < 0 ? item.prevStatus : item.status;
   if (item.view === "blocked") return { g: G.lock, tone: th.lock, word: "not sent: privacy filter" };
-  if (item.kind === "meta") return { g: G.up, tone: th.accent, word: `escalated to ${who2(item.to, lanes).role}` };
+  if (item.kind === "meta") return { g: G.up, tone: th.accent, word: `escalated to ${who2(item.to, lanes2).role}` };
   if (item.kind === "verdict") return { g: G.scale, tone: th.ok, word: "council verdict" };
   if (item.kind === "progress") return { g: G.check, tone: th.ok, word: "progress" };
-  if (shown === "verified") return { g: G.check, tone: th.ok, word: `verified${item.verifiedBy ? ` by ${who2(item.verifiedBy, lanes).role}` : ""}`, fresh: sinceStatus >= 0 && sinceStatus < 0.7 };
+  if (shown === "verified") return { g: G.check, tone: th.ok, word: `verified${item.verifiedBy ? ` by ${who2(item.verifiedBy, lanes2).role}` : ""}`, fresh: sinceStatus >= 0 && sinceStatus < 0.7 };
   if (shown === "corrected") return { g: G.redo, tone: th.warn, word: "correction" };
   return { g: G.ring, tone: th.muted, word: "draft" };
 }
-function knowItem(item, feed, lanes, t, th, o, leave = 0) {
-  const w = who2(item.author, lanes);
+function knowItem(item, feed, lanes2, t, th, o, leave = 0) {
+  const w = who2(item.author, lanes2);
   const c = laneHue(th, w.lane);
   const rc = roleTint(th, w.role);
   const ease = th.motion?.ease ?? 0.44;
@@ -2565,7 +2633,7 @@ function knowItem(item, feed, lanes, t, th, o, leave = 0) {
   const hK = (o.reduce ? 1 : io(clamp01((t - at) / (ease * 0.8)))) * (1 - leave);
   const inK = (o.reduce ? 1 : io(clamp01((t - at - ease * 0.15) / (ease * 0.85)))) * (1 - Math.min(1, leave * 1.6));
   if (hK <= 3e-3) return "";
-  const s = statusGlyph(item, t, th, lanes);
+  const s = statusGlyph(item, t, th, lanes2);
   const conf = item.confidence != null && item.kind !== "progress" && item.view === "current" ? `<span class="lk-conf">${Math.round(item.confidence * 100)}%</span>` : "";
   const chain = item.view === "current" ? chainOf(feed, item) : [];
   let body2 = `<p class="lk-text">${esc(item.text)}</p>`;
@@ -2581,7 +2649,7 @@ function knowItem(item, feed, lanes, t, th, o, leave = 0) {
     const old = chain[chain.length - 1];
     const k = o.reduce ? 1 : clamp01((t - at) / ease);
     const strike = Math.round(io(clamp01(k * 1.6)) * 100);
-    was = `<p class="lk-know-was" style="opacity:${n2(0.35 + 0.65 * io(clamp01((k - 0.2) / 0.8)))}"><span class="lk-was-tag">${esc(who2(old.author, lanes).role.toUpperCase())} DRAFT</span><s style="--lk-strike:${strike}%">${esc(old.text)}</s></p>`;
+    was = `<p class="lk-know-was" style="opacity:${n2(0.35 + 0.65 * io(clamp01((k - 0.2) / 0.8)))}"><span class="lk-was-tag">${esc(who2(old.author, lanes2).role.toUpperCase())} DRAFT</span><s style="--lk-strike:${strike}%">${esc(old.text)}</s></p>`;
   }
   const land = o.reduce ? 0 : 1 - clamp01((t - at) / 0.7);
   const styles = [`--lk-c:${c}`, `--lk-rc:${rc}`, `--lk-tone:${s.tone}`, `opacity:${n2(inK)}`];
@@ -2623,11 +2691,11 @@ function knowRows(feed, t, o = {}) {
 }
 function renderKnowFeed(feed, t, o = {}) {
   const th = theme(o.theme);
-  const lanes = o.lanes ?? [];
+  const lanes2 = o.lanes ?? [];
   const ease = th.motion?.ease ?? 0.44;
   const rows = knowRows(feed, t, { ...o, ease });
   const html = rows.map((r) => {
-    if (!r.bump) return knowItem(r.item, feed, lanes, t, th, o, r.leave ?? 0);
+    if (!r.bump) return knowItem(r.item, feed, lanes2, t, th, o, r.leave ?? 0);
     const k = o.reduce ? 1 : eo(clamp01((t - r.bump.at) / ease));
     const bits = [r.stale ? `${r.stale} cancelled` : "", r.refused ? `${r.refused} refused` : ""].filter(Boolean).join(" \xB7 ");
     const grow = k < 1 ? `;max-height:${(k * 40).toFixed(1)}px;overflow:hidden` : "";
@@ -2658,12 +2726,12 @@ function renderSheetPeek(view, t, o = {}) {
   return `<span class="lk-grip" aria-hidden="true"></span><span class="lk-sheet-title">${esc(title)}</span><span class="lk-sheet-sum">${sum}</span><span class="lk-chev" aria-hidden="true" style="transform:rotate(${Math.round(180 * k)}deg)">${SVG('<path d="M3.5 8.8L7 5.3l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>')}</span>`;
 }
 function renderSheetBody(view, t, o = {}) {
-  const lanes = view?.lanes ?? [];
-  const focus = o.ui?.focus ? lanes.find((l) => l.id === o.ui.focus) : null;
-  const opts = { ...o, lanes };
+  const lanes2 = view?.lanes ?? [];
+  const focus = o.ui?.focus ? lanes2.find((l) => l.id === o.ui.focus) : null;
+  const opts = { ...o, lanes: lanes2 };
   if (focus) {
     const mine = { ...view.feed, items: (view.feed?.items ?? []).filter((i) => i.author === focus.id), bumps: [] };
-    return `<section class="lk-sheet-lane"><ol class="lk-rows">${laneRow(focus, t, o, lanes) || ""}</ol></section>` + renderBlackboardFeed(mine, t, { ...opts, max: 20 }).replace("BLACKBOARD", "WRITES");
+    return `<section class="lk-sheet-lane"><ol class="lk-rows">${laneRow(focus, t, o, lanes2) || ""}</ol></section>` + renderBlackboardFeed(mine, t, { ...opts, max: 20 }).replace("BLACKBOARD", "WRITES");
   }
   return renderBlackboardFeed(view?.feed ?? { items: [], bumps: [] }, t, { ...opts, max: 40 }).replace("BLACKBOARD", "BOARD HISTORY") + renderLaneRail(view, t, o);
 }
@@ -2745,7 +2813,7 @@ function createBlackboard({ now = () => 0, limit = 8 } = {}) {
   let reason = null;
   let seq = 0;
   const entries = /* @__PURE__ */ new Map();
-  let lanes = {};
+  let lanes2 = {};
   const models = {};
   const blocked = [];
   const dropped = [];
@@ -2777,7 +2845,7 @@ function createBlackboard({ now = () => 0, limit = 8 } = {}) {
     bump(why = "barge-in") {
       epoch += 1;
       reason = why;
-      lanes = {};
+      lanes2 = {};
       if (council && council.status !== "closed") council = { ...council, status: "closed" };
       return epoch;
     },
@@ -2804,7 +2872,7 @@ function createBlackboard({ now = () => 0, limit = 8 } = {}) {
     },
     setLane(author, state, { epoch: at }) {
       if (at < epoch) return false;
-      lanes = { ...lanes, [author]: state };
+      lanes2 = { ...lanes2, [author]: state };
       return true;
     },
     /** Swap a lane's model (a retry on another provider). */
@@ -2815,7 +2883,7 @@ function createBlackboard({ now = () => 0, limit = 8 } = {}) {
     block(author, reason2, { epoch: at }) {
       if (at < epoch) return false;
       blocked.push({ author, reason: reason2, epoch: at });
-      lanes = { ...lanes, [author]: "blocked" };
+      lanes2 = { ...lanes2, [author]: "blocked" };
       return true;
     },
     /** Convene / advance / close a council. */
@@ -2834,7 +2902,7 @@ function createBlackboard({ now = () => 0, limit = 8 } = {}) {
     /** Talk's read() shape, plus the optional extensions lanes-kit understands. */
     read() {
       const current = [...entries.values()].filter((e) => e.epoch === epoch && e.superseded_by == null).map((e) => ({ ...e }));
-      const out = { epoch, entries: current.slice(-limit), lanes: { ...lanes }, ...reason ? { reason } : {}, dropped: dropped.map((d) => ({ ...d })) };
+      const out = { epoch, entries: current.slice(-limit), lanes: { ...lanes2 }, ...reason ? { reason } : {}, dropped: dropped.map((d) => ({ ...d })) };
       if (Object.keys(models).length) out.models = { ...models };
       const bl = blocked.filter((b) => b.epoch === epoch);
       if (bl.length) out.blocked = bl.map((b) => ({ ...b }));
@@ -2944,7 +3012,7 @@ function buildView(reads, cfg, t, extra = {}) {
   const rs = reads.slice(0, k);
   const last = rs.length ? rs[rs.length - 1].read : { epoch: 0, entries: [], lanes: {} };
   const feed = feedFrom(rs, t);
-  const fx = (extra.fx ?? fxFrom(rs)).filter((f3) => f3.at <= t);
+  const fx = (extra.fx ?? fxFrom(rs)).filter((f) => f.at <= t);
   return {
     call: extra.call ?? { state: "idle", at: 0 },
     lanes: deriveLanes(rs, cfg, t, feed),
@@ -3116,7 +3184,7 @@ function createLoop(draw, { fps = 30, reduce = "auto", now = () => performance.n
     destroy() {
       stop();
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVis);
-      cleanups.forEach((f3) => f3());
+      cleanups.forEach((f) => f());
     }
   };
 }
@@ -3131,7 +3199,7 @@ function mountLanesPanel(el, opts = {}) {
   el.classList.add("lk-root", "lk-panel");
   el.dataset.lkTheme = th.name;
   const want = opts.layout ?? "auto";
-  const pick = () => want === "auto" ? (el.clientWidth || el.getBoundingClientRect?.().width || 1e4) < PHONE_MAX ? "phone" : "wide" : want;
+  const pick2 = () => want === "auto" ? (el.clientWidth || el.getBoundingClientRect?.().width || 1e4) < PHONE_MAX ? "phone" : "wide" : want;
   let layout = null;
   let cache3 = {};
   const host = (k) => el.querySelector(`.lk-${k}-host`);
@@ -3147,7 +3215,7 @@ function mountLanesPanel(el, opts = {}) {
   const orbFit = () => Math.round(Math.max(190, Math.min(270, dims.w * 0.64, dims.h * 0.285)));
   function build() {
     measure();
-    layout = pick();
+    layout = pick2();
     el.dataset.lkLayout = layout;
     el.innerHTML = layout === "phone" ? PHONE_SKELETON : WIDE_SKELETON;
     cache3 = {};
@@ -3215,7 +3283,7 @@ function mountLanesPanel(el, opts = {}) {
   let ro = null;
   if (typeof ResizeObserver === "function") {
     ro = new ResizeObserver(() => {
-      if (pick() !== layout) build();
+      if (pick2() !== layout) build();
       else measure();
       loop.frame();
     });
@@ -3382,7 +3450,6 @@ export {
   fxFrom,
   fxFromReads,
   iceOrbAdapter,
-  iceOrbSvg,
   inferRole,
   io,
   isLaneStatus,
