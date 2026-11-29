@@ -1,6 +1,6 @@
 {
   "name": "lanes-kit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Voice lanes UI layer: helper-model lanes orbiting a voice orb, a results blackboard and a council, on top of any orb library. Framework-free, 8 themes, a one-screen phone layout.",
   "type": "module",
   "license": "MIT",

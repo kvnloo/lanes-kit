@@ -41,11 +41,12 @@ lets everything else live where it came from (the lanes) or fade (earlier topics
 
 ## Layout
 
-Phone: unchanged (status strip, orb, caption, lane chips, the board, the history sheet). Desktop: the orb is
-the hero at the top of the main column with the board under it; the right column holds the lane rail
-(role, model, badges, state pill; no answer quotes) and, under it, the "What the voice sees" panel, closed by
+Phone: unchanged (status strip, orb, caption, lane chips, the board, the history sheet). Desktop (v0.2.0): the orb is
+the hero in the left column (drawn 1.2x larger inside its rings, vertically centred, no unlabelled slate; the
+orbit's ring carries the one EPOCH label); the right column holds the lane rail (role, model, badges, state pill;
+no answer quotes), the board under it and, under the board, the "What the voice sees" panel, closed by
 default (`mountLanesPanel(el, { dev: true })` or `?dev=1` opens it). Its text crossfades when the readout
-changes.
+changes. The two columns come out about as tall as each other, so there is no empty column.
 
 ## Slotting in Talk (next step)
 
