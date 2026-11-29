@@ -1,8 +1,8 @@
 /*! lanes-kit 0.1.0 | MIT | Kevin Rajan. Bundles thinking-orbs/engine (MIT, Jakub Antalik). */
 
 // node_modules/thinking-orbs/dist/index-B8WsUNf5.js
-function lerp(a, b, f) {
-  return a + (b - a) * f;
+function lerp(a, b, f3) {
+  return a + (b - a) * f3;
 }
 function frac(x) {
   return x - Math.floor(x);
@@ -450,8 +450,8 @@ function polyPath(verts) {
     L.push(l);
     total += l;
   }
-  return (f) => {
-    let target = f * total;
+  return (f3) => {
+    let target = f3 * total;
     let i = 0;
     while (target > L[i] && i < V - 1) {
       target -= L[i];
@@ -463,8 +463,8 @@ function polyPath(verts) {
     return [a[0] + (b[0] - a[0]) * ff, a[1] + (b[1] - a[1]) * ff];
   };
 }
-var CIRCLE = (f) => {
-  const a = -Math.PI / 2 + f * 2 * Math.PI;
+var CIRCLE = (f3) => {
+  const a = -Math.PI / 2 + f3 * 2 * Math.PI;
   return [Math.cos(a) * 0.24, Math.sin(a) * 0.24];
 };
 var TRIANGLE = polyPath([
@@ -499,9 +499,9 @@ var frameMorph = (size, t, o) => {
   const M = 160;
   const pts = [];
   for (let i = 0; i < M; i++) {
-    const f = i / M;
-    const a = pA(f);
-    const b = pB(f);
+    const f3 = i / M;
+    const a = pA(f3);
+    const b = pB(f3);
     pts.push([(a[0] + (b[0] - a[0]) * m) * sprd, (a[1] + (b[1] - a[1]) * m) * sprd]);
   }
   const L = [];
@@ -528,9 +528,9 @@ var frameMorph = (size, t, o) => {
     }
     const a = pts[seg];
     const b = pts[(seg + 1) % M];
-    const f = L[seg] ? Math.min(1, (target - acc) / L[seg]) : 0;
-    const x = (a[0] + (b[0] - a[0]) * f) * pulse;
-    const y = (a[1] + (b[1] - a[1]) * f) * pulse;
+    const f3 = L[seg] ? Math.min(1, (target - acc) / L[seg]) : 0;
+    const x = (a[0] + (b[0] - a[0]) * f3) * pulse;
+    const y = (a[1] + (b[1] - a[1]) * f3) * pulse;
     dots.push({
       x: c2 + x * size,
       y: c2 + y * size,
@@ -726,10 +726,10 @@ var frameWeb = (size, t, o) => {
     const a = Math.floor(hashD(seg, s * 3.1 + 1.7) * nodeN);
     const b = Math.floor(hashD(seg, s * 5.7 + 4.2) * nodeN);
     if (a === b) continue;
-    const f = frac(t * 0.55 + s * 7.31);
-    const x = lerp(nodes[a][0], nodes[b][0], f);
-    const y = lerp(nodes[a][1], nodes[b][1], f);
-    const z = lerp(nodes[a][2], nodes[b][2], f);
+    const f3 = frac(t * 0.55 + s * 7.31);
+    const x = lerp(nodes[a][0], nodes[b][0], f3);
+    const y = lerp(nodes[a][1], nodes[b][1], f3);
+    const z = lerp(nodes[a][2], nodes[b][2], f3);
     const l = Math.max(1e-6, Math.sqrt(x * x + y * y + z * z));
     const [px, py, zr] = pt(x / l, y / l, z / l);
     const depth = (zr + 1) / 2;
@@ -852,7 +852,12 @@ var spring = (x) => {
   x = clamp01(x);
   return x >= 1 ? 1 : 1 - Math.exp(-6.5 * x) * Math.cos(9 * x) * Math.pow(1 - x, 0.3);
 };
-var win = (t, a, b, f) => prog(t, a, a + f) * (1 - prog(t, b - f, b));
+var springK = (x, decay = 6.5, freq = 9) => {
+  x = clamp01(x);
+  return x >= 1 ? 1 : 1 - Math.exp(-decay * x) * Math.cos(freq * x) * Math.pow(1 - x, 0.3);
+};
+var lerp2 = (a, b, k) => a + (b - a) * k;
+var win = (t, a, b, f3) => prog(t, a, a + f3) * (1 - prog(t, b - f3, b));
 var n = (v) => {
   const s = (Math.round(v * 10) / 10).toFixed(1);
   return s === "-0.0" ? "0.0" : s;
@@ -867,9 +872,211 @@ function mix(a, b, k) {
   return "#" + [16, 8, 0].map((sh) => ch(sh).toString(16).padStart(2, "0")).join("");
 }
 
+// src/adapters/thinking-orbs.js
+var ORB_MODE = Object.freeze({
+  idle: "breathing",
+  // the still ring: nothing is happening
+  listening: "listening",
+  // a waveform rolling through the rings: the user is speaking
+  speaking: "composing",
+  // an undulating sash: the voice is talking
+  thinking: "solving",
+  // bands scramble and click back: lanes are reasoning
+  working: "working",
+  // particles on tilted orbits: tools / a background run
+  dispatching: "working",
+  // lanes being handed the question
+  searching: "searching",
+  // a sweep: looking things up, or an escalation hunting a bigger lane
+  escalating: "searching",
+  answered: "composing",
+  // the voice is saying the answer
+  verified: "weaving",
+  // strands interlock: a slower lane confirmed a draft
+  council: "weaving",
+  // the seats deliberate
+  corrected: "shaping",
+  // the form re-shapes: a draft was superseded
+  conflict: "shaping",
+  // two lanes disagree
+  "barge-in": "connecting",
+  // the user cut in: links snap to the new turn
+  error: "breathing"
+  // still, drawn in the error tone
+});
+var STILL_STATES = /* @__PURE__ */ new Set(["idle", "error"]);
+var orbMode = (state) => ORB_MODE[state] ?? ORB_MODE.idle;
+var SOURCE = 64;
+var STILL = 0.6;
+function frameOf(state, t, reduce) {
+  const preset = resolvePreset(orbMode(state), SOURCE);
+  const animated = !reduce && !STILL_STATES.has(state);
+  return MODE_FRAMES[preset.mode](SOURCE, animated ? t * preset.speed : STILL, preset.opts);
+}
+function vectorMarks(frame, ink) {
+  const out = frame.lines.map((l) => `<line x1="${n(l.x1)}" y1="${n(l.y1)}" x2="${n(l.x2)}" y2="${n(l.y2)}" stroke="${ink(l.white)}" stroke-width="${n(l.w)}" stroke-opacity="${n2(l.a ?? 1)}"/>`);
+  for (const d of frame.dots) out.push(`<circle cx="${n(d.x)}" cy="${n(d.y)}" r="${n(d.r)}" fill="${ink(d.white)}" fill-opacity="${n2(d.a ?? 1)}"/>`);
+  return out.join("");
+}
+var BR_COLS = 16;
+var BR_ROWS = 8;
+function brailleMarks(frame, ink) {
+  const W = BR_COLS * 2;
+  const H = BR_ROWS * 4;
+  const near = new Float32Array(W * H).fill(2);
+  const alpha = new Float32Array(W * H);
+  const hit = (x, y, w, a) => {
+    const ix = Math.floor(x / SOURCE * W);
+    const iy = Math.floor(y / SOURCE * H);
+    if (ix < 0 || iy < 0 || ix >= W || iy >= H) return;
+    const k = iy * W + ix;
+    if (w < near[k]) near[k] = w;
+    if (a > alpha[k]) alpha[k] = a;
+  };
+  for (const d of frame.dots) hit(d.x, d.y, d.white, d.a ?? 1);
+  for (const l of frame.lines) {
+    const len = Math.hypot(l.x2 - l.x1, l.y2 - l.y1);
+    const steps = Math.max(1, Math.ceil(len / 1.2));
+    for (let s = 0; s <= steps; s++) hit(l.x1 + (l.x2 - l.x1) * s / steps, l.y1 + (l.y2 - l.y1) * s / steps, l.white, l.a ?? 1);
+  }
+  const cw = SOURCE / BR_COLS;
+  const ch = SOURCE / BR_ROWS;
+  const out = [];
+  for (let iy = 0; iy < H; iy++) {
+    for (let ix = 0; ix < W; ix++) {
+      const k = iy * W + ix;
+      if (alpha[k] < 0.22) continue;
+      const cx = Math.floor(ix / 2) * cw + (ix % 2 ? 0.68 : 0.32) * cw;
+      const cy = Math.floor(iy / 4) * ch + (0.14 + 0.24 * (iy % 4)) * ch;
+      out.push(`<rect x="${n(cx - 0.55)}" y="${n(cy - 0.55)}" width="1.1" height="1.1" rx="0.3" fill="${ink(near[k])}" fill-opacity="${n2(Math.min(1, 0.35 + alpha[k]))}"/>`);
+    }
+  }
+  return out.join("");
+}
+var thinkingOrbsAdapter = {
+  name: "thinking-orbs",
+  ethos: "Nine discrete library animations at native speed; whole frames swap, modes crossfade, nothing is tweened between frames.",
+  modeOf: orbMode,
+  pad: (size, th) => th?.glow ? size * 0.5 : 2,
+  /**
+   * @param {string} state call state
+   * @param {number} t seconds
+   * @param {{cx:number, cy:number, size:number, theme:object, reduce?:boolean, prev?:string, since?:number}} o
+   */
+  marks(state, t, o) {
+    const th = o.theme;
+    const size = o.size;
+    const { cx, cy } = o;
+    const out = [];
+    if (th.glow) {
+      const id = `lkg${Math.round(cx)}x${Math.round(cy)}`;
+      const breathe = 1 + 0.03 * Math.sin((o.reduce ? 0 : t) * 2.1);
+      const a = th.glow.a ?? 0.38;
+      out.push(
+        `<defs><radialGradient id="${id}o"><stop offset="0" stop-color="${th.glow.outer}" stop-opacity="${n2(a)}"/><stop offset="1" stop-color="${th.glow.outer}" stop-opacity="0"/></radialGradient><radialGradient id="${id}i"><stop offset="0" stop-color="${th.glow.inner}" stop-opacity="${n2(a * 0.58)}"/><stop offset="1" stop-color="${th.glow.inner}" stop-opacity="0"/></radialGradient></defs>`,
+        `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(size * 0.95 * breathe)}" fill="url(#${id}o)"/>`,
+        `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(size * 0.62 * breathe)}" fill="url(#${id}i)"/>`
+      );
+    }
+    if (state === "listening" && !o.reduce) {
+      for (let j = 0; j < 2; j++) {
+        const ph = ((t * 0.9 + j * 0.5) % 1 + 1) % 1;
+        out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(size * 0.5 * (1.05 + 0.6 * ph))}" fill="none" stroke="${th.accent}" stroke-width="1.5" stroke-opacity="${n2(0.55 * (1 - ph))}"/>`);
+      }
+    }
+    const k = size / SOURCE;
+    const draw = (st, op) => {
+      if (op <= 3e-3) return "";
+      const err = st === "error";
+      const ink = (w) => err ? th.bad : mix(th.orbNear, th.orbFar, clamp01(w));
+      const frame = frameOf(st, t, o.reduce);
+      const body2 = th.orbStyle === "braille" ? brailleMarks(frame, ink) : vectorMarks(frame, ink);
+      return `<g data-orb="${st}" data-orb-mode="${orbMode(st)}" opacity="${n2(op)}" transform="translate(${n(cx - size / 2)} ${n(cy - size / 2)}) scale(${k.toFixed(4)})">${body2}</g>`;
+    };
+    const ease = th.motion?.ease ?? 0.44;
+    const x = o.reduce || o.prev == null || o.since == null || o.prev === state ? 1 : clamp01((t - o.since) / ease);
+    if (x < 1 && orbMode(o.prev) !== orbMode(state)) out.push(draw(o.prev, 1 - x).replace("data-orb=", "data-orb-out="));
+    out.push(draw(state, x < 1 && orbMode(o.prev) !== orbMode(state) ? x : 1));
+    return out.join("");
+  }
+};
+
+// src/adapters/ice-orb/ice-orb.js
+var CORE = Object.freeze(["#ffffff", "#d6e6ff", "#7fa3d6"]);
+var LOOKS = Object.freeze({
+  canvas: { haloK: 3.4, haloA: 0.55, bloomK: 1.9, bloomA: 0.6, glowMid: 0.32, rings: 2, ring: "#cfe0ff", ringGrow: 0.9, ringA: 0.7 },
+  hero: { haloK: 3.2, haloA: 0.5, bloomK: 1.8, bloomA: 0.55, glowMid: 0.3, rings: 3, ring: "#e08a5e", ringGrow: 1.1, ringA: 0.8 }
+});
+var ICE_THEME = Object.freeze({ halo: "#9fc6ff", haloK: 1, bloom: "#f2f7ff", bloomK: 1, speck: "#0a2a3a", ring: null, rim: null, rimA: 0, shadow: null, shadowA: 0 });
+function hash(i) {
+  let x = (Math.imul(i >>> 0, 2654435761) ^ 2654435769) >>> 0;
+  x = (x ^ x >>> 15) >>> 0;
+  x = Math.imul(x, 2246822519) >>> 0;
+  x = (x ^ x >>> 13) >>> 0;
+  return x % 1e4 / 1e4;
+}
+var breath = (t, talk2 = 0) => 1 + 0.03 * Math.sin(t * 2.1) + 0.08 * talk2 * Math.abs(Math.sin(t * 17));
+var f = (v) => (Math.round(v * 10) / 10).toFixed(1);
+var f2 = (v) => (Math.round(v * 100) / 100).toFixed(2);
+function glow(cx, cy, r, c, o, id, mid) {
+  if (o <= 3e-3) return "";
+  return `<defs><radialGradient id="${id}" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${c}" stop-opacity="0.85"/><stop offset="0.35" stop-color="${c}" stop-opacity="${mid}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs><circle cx="${f(cx)}" cy="${f(cy)}" r="${f(Math.max(0.01, r))}" fill="url(#${id})" opacity="${f2(o)}"/>`;
+}
+function iceOrbSvg(cx, cy, r, i) {
+  const o = i.o ?? 1;
+  if (o <= 3e-3) return "";
+  const t = i.t;
+  const l = i.look ?? LOOKS.canvas;
+  const th = { ...ICE_THEME, ...i.theme ?? {} };
+  const id = i.id ?? "ice";
+  const rr = r * breath(t, i.talk ?? 0);
+  const v = [glow(cx, cy, rr * l.haloK, th.halo, l.haloA * th.haloK * o, `${id}g0`, l.glowMid), glow(cx, cy, rr * l.bloomK, th.bloom, l.bloomA * th.bloomK * o, `${id}g1`, l.glowMid)];
+  if (th.shadowA > 0) {
+    v.push(`<defs><radialGradient id="${id}sh" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${th.shadow}" stop-opacity="1"/><stop offset="0.6" stop-color="${th.shadow}" stop-opacity="0.35"/><stop offset="1" stop-color="${th.shadow}" stop-opacity="0"/></radialGradient></defs><ellipse cx="${f(cx)}" cy="${f(cy + rr * 0.16)}" rx="${f(rr * 1.22)}" ry="${f(rr * 1.18)}" fill="url(#${id}sh)" opacity="${f2(th.shadowA * o)}"/>`);
+  }
+  v.push(`<defs><radialGradient id="${id}core" cx="0.4" cy="0.36" r="0.7"><stop offset="0" stop-color="${CORE[0]}"/><stop offset="0.55" stop-color="${CORE[1]}"/><stop offset="1" stop-color="${CORE[2]}"/></radialGradient></defs><circle cx="${f(cx)}" cy="${f(cy)}" r="${f(Math.max(0.01, rr))}" fill="url(#${id}core)" opacity="${f2(o)}"/>`);
+  if (th.rimA > 0) v.push(`<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(Math.max(0.01, rr - 0.5))}" fill="none" stroke="${th.rim}" stroke-width="1" opacity="${f2(th.rimA * o)}"/>`);
+  for (let k = 0; k < 9; k++) {
+    const a = t * (0.9 + 0.13 * k) + k * 0.7;
+    const rad = rr * (0.32 + 0.38 * hash(k));
+    v.push(`<circle cx="${f(cx + rad * Math.cos(a))}" cy="${f(cy + rad * Math.sin(a) * 0.8)}" r="${f(Math.max(0.01, rr * 0.06))}" fill="${th.speck}" opacity="${f2(0.22 * o)}"/>`);
+  }
+  const listen = i.listen ?? 0;
+  if (listen > 0.01) {
+    for (let j = 0; j < l.rings; j++) {
+      const ph = ((t * 0.9 + j / l.rings) % 1 + 1) % 1;
+      v.push(`<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(Math.max(0.01, rr * (1.15 + l.ringGrow * ph)))}" fill="none" stroke="${th.ring ?? l.ring}" stroke-width="2.5" opacity="${f2(listen * (1 - ph) * l.ringA * o)}"/>`);
+    }
+  }
+  return v.join("");
+}
+
+// src/adapters/ice-orb.js
+var ICE_INPUT = Object.freeze({ listening: "listen", "barge-in": "listen", speaking: "talk", answered: "talk" });
+var env = (state, which) => ICE_INPUT[state] === which ? 1 : 0;
+var iceOrbAdapter = {
+  name: "ice-orb",
+  ethos: "One ice-white glass sphere: breath, nine drifting specks, listen rings, a talking flutter. Continuous envelopes, no modes.",
+  modeOf: (state) => ICE_INPUT[state] ? `ice-${ICE_INPUT[state]}` : "ice-rest",
+  pad: (size) => size * 0.9,
+  marks(state, t, o) {
+    const ease = o.theme?.motion?.ease ?? 0.44;
+    const x = o.reduce || o.prev == null || o.since == null ? 1 : io(clamp01((t - o.since) / ease));
+    const mixEnv = (which) => env(o.prev, which) * (1 - x) + env(state, which) * x;
+    const listen = o.reduce ? 0 : mixEnv("listen");
+    const talk2 = o.reduce ? 0 : mixEnv("talk");
+    const theme2 = state === "error" ? { halo: o.theme.bad, bloom: "#ffe8e4" } : {};
+    const id = `ice${Math.round(o.cx)}x${Math.round(o.cy)}`;
+    return `<g data-orb="${state}" data-orb-mode="${this.modeOf(state)}">` + iceOrbSvg(o.cx, o.cy, o.size / 2, { t: o.reduce ? 0.6 : t, listen, talk: talk2, look: LOOKS.canvas, theme: theme2, id }) + "</g>";
+  }
+};
+
 // src/themes.js
+var MOTION = { split: 1.2, decay: 6.5, freq: 9, trail: 6, trailDt: 0.06, pulse: 6, ease: 0.44 };
 var talk = {
   name: "talk",
+  label: "Talk",
+  blurb: "The hermes-talk panel: dark glass, hairline borders, blue accent.",
   bg: "#101010",
   panel: "#141414",
   fg: "#f5f5f5",
@@ -881,15 +1088,26 @@ var talk = {
   warn: "#f59e0b",
   bad: "#ef4444",
   info: "#38bdf8",
-  // Voice orb ink: the library's depth shade runs from `near` (front dots) to `far` (back dots).
+  lock: "#c084fc",
   orbNear: "#f5f5f5",
   orbFar: "#1c1c1c",
+  orbStyle: "lines",
   glow: null,
-  roles: { fast: "#f2b24c", small: "#3fc8b4", large: "#a98bf5", council: "#5aa7ff" },
-  track: 0.55
+  roles: { fast: "#f2b24c", small: "#3fc8b4", large: "#a98bf5", council: "#5aa7ff", agent: "#f472b6" },
+  providers: { local: "#3fc8b4", anthropic: "#e8a27a", openai: "#9ae6b4", google: "#7aa8ff", groq: "#f2b24c", opencode: "#c4b5fd", multi: "#5aa7ff" },
+  planet: "sphere",
+  trackDash: "2 5",
+  trailStyle: "dots",
+  track: 0.55,
+  motion: { ...MOTION }
 };
 var canvas = {
+  ...talk,
   name: "canvas",
+  label: "Canvas",
+  blurb: "The lanes film: navy and ice, rounded cards, and the film's own ice-orb sphere as the voice.",
+  // The canvas film's voice was the ice sphere, so this theme pairs with the ice-orb adapter by default.
+  orb: "ice-orb",
   bg: "#0a2a3a",
   panel: "#0c2c3c",
   fg: "#f2f7ff",
@@ -901,19 +1119,164 @@ var canvas = {
   warn: "#e08a5e",
   bad: "#e0675a",
   info: "#cdd9ee",
+  lock: "#c6b3ff",
   orbNear: "#ffffff",
   orbFar: "#123649",
-  glow: { outer: "#9fc6ff", inner: "#f2f7ff" },
-  roles: { fast: "#7ccfd8", small: "#a9c4f0", large: "#e7c08f", council: "#e0875a" },
-  track: 0.38
+  glow: { outer: "#9fc6ff", inner: "#f2f7ff", a: 0.38 },
+  roles: { fast: "#7ccfd8", small: "#a9c4f0", large: "#e7c08f", council: "#e0875a", agent: "#c6b3ff" },
+  providers: { local: "#7ccfd8", anthropic: "#e7c08f", openai: "#a8e6cf", google: "#a9c4f0", groq: "#f0d58c", opencode: "#c6b3ff", multi: "#e0875a" },
+  track: 0.38,
+  motion: { ...MOTION, split: 1.3, trail: 7 }
 };
-var THEMES = { talk, canvas };
+var dash = {
+  ...talk,
+  name: "dash",
+  label: "Dash",
+  blurb: "Warm night black, champagne gold light and a cool cyan partner; slow and weighty.",
+  bg: "#0c0c0a",
+  panel: "#13120f",
+  fg: "#ece8df",
+  muted: "#a49d8f",
+  faint: "#2b2820",
+  border: "#2f2b22",
+  accent: "#e6cd96",
+  ok: "#9fdcc0",
+  warn: "#f0c27a",
+  bad: "#ef8a76",
+  info: "#8fdcec",
+  lock: "#c9b8ff",
+  orbNear: "#fbf1d6",
+  orbFar: "#26221a",
+  glow: { outer: "#e6cd96", inner: "#fff4d8", a: 0.26 },
+  roles: { fast: "#f0dcae", small: "#8fdcec", large: "#e6cd96", council: "#c9d6ff", agent: "#f3b8a0" },
+  providers: { local: "#8fdcec", anthropic: "#f0dcae", openai: "#bfe8d4", google: "#a9c8ff", groq: "#f6e3b4", opencode: "#d6c8ff", multi: "#e6cd96" },
+  planet: "gem",
+  trackDash: "1 4",
+  track: 0.42,
+  motion: { split: 1.5, decay: 5.2, freq: 7, trail: 9, trailDt: 0.07, pulse: 4, ease: 0.45 }
+};
+var glass = {
+  ...talk,
+  name: "glass",
+  label: "Glass",
+  blurb: "Frosted panel over a blurred wallpaper, bright rim, soft shadow; springy.",
+  bg: "#1b2440",
+  panel: "#2a3557",
+  fg: "#ffffff",
+  muted: "#d3dbef",
+  faint: "#5c6a92",
+  border: "#7d8bb3",
+  accent: "#ffffff",
+  ok: "#8ef0c6",
+  warn: "#ffd38a",
+  bad: "#ff9a9a",
+  info: "#a8dcff",
+  lock: "#e0c8ff",
+  orbNear: "#ffffff",
+  orbFar: "#56638c",
+  glow: { outer: "#ffffff", inner: "#dfe8ff", a: 0.3 },
+  roles: { fast: "#ffd98a", small: "#8ef0d6", large: "#d4b8ff", council: "#9fd0ff", agent: "#ffb3d1" },
+  providers: { local: "#8ef0d6", anthropic: "#ffcfa8", openai: "#b8f5c8", google: "#a8c8ff", groq: "#ffe08a", opencode: "#e0c8ff", multi: "#9fd0ff" },
+  planet: "glass",
+  // A smoked lens behind the orb so its white ink holds contrast over a bright wallpaper.
+  orbBackdrop: { color: "#141a3a", a: 0.5 },
+  trackDash: "0.1 5.5",
+  track: 0.6,
+  motion: { split: 1.25, decay: 4.2, freq: 11, trail: 6, trailDt: 0.055, pulse: 5, ease: 0.44 }
+};
+var terminal = {
+  ...talk,
+  name: "terminal",
+  label: "Terminal",
+  blurb: "Talk in a TUI: monospace, box-drawing rail, braille orb, glyph planets; crisp, no overshoot.",
+  bg: "#0a0d0b",
+  panel: "#0d110e",
+  fg: "#d7e3d4",
+  muted: "#8a9d8d",
+  faint: "#1f2a22",
+  border: "#33453a",
+  accent: "#87d787",
+  ok: "#87d787",
+  warn: "#ffd75f",
+  bad: "#ff5f5f",
+  info: "#5fd7ff",
+  lock: "#d787ff",
+  orbNear: "#d7ffd7",
+  orbFar: "#2a4a33",
+  orbStyle: "braille",
+  roles: { fast: "#ffd75f", small: "#5fd7af", large: "#af87ff", council: "#5fafff", agent: "#ff87af" },
+  providers: { local: "#5fd7af", anthropic: "#ffaf87", openai: "#87d787", google: "#5fafff", groq: "#ffd75f", opencode: "#af87ff", multi: "#5fafff" },
+  planet: "glyph",
+  trackDash: "1 5",
+  trailStyle: "pixels",
+  track: 0.5,
+  motion: { split: 0.9, decay: 9, freq: 1e-4, trail: 5, trailDt: 0.05, pulse: 8, ease: 0.42 }
+};
+var paper = {
+  ...talk,
+  name: "paper",
+  label: "Paper",
+  blurb: "Light and editorial: ink on warm paper, serif titles, hairlines, muted inks; gentle.",
+  bg: "#f3eee4",
+  panel: "#fbf8f1",
+  fg: "#1f1c17",
+  muted: "#655e52",
+  faint: "#e2dacb",
+  border: "#d6ccba",
+  accent: "#a8452c",
+  ok: "#3f7a52",
+  warn: "#9a5f14",
+  bad: "#a8392e",
+  info: "#2f6283",
+  lock: "#6a4a8c",
+  orbNear: "#1f1c17",
+  orbFar: "#ddd3c1",
+  roles: { fast: "#b06f24", small: "#477a68", large: "#4f5a92", council: "#94475a", agent: "#8a5a9c" },
+  providers: { local: "#477a68", anthropic: "#a8452c", openai: "#3f7a52", google: "#2f6283", groq: "#b06f24", opencode: "#6a4a8c", multi: "#94475a" },
+  planet: "ink",
+  trackDash: "",
+  trailStyle: "arc",
+  track: 0.45,
+  motion: { split: 1.4, decay: 7.5, freq: 3, trail: 8, trailDt: 0.07, pulse: 3.5, ease: 0.45 }
+};
+var synth = {
+  ...talk,
+  name: "synth",
+  label: "Synth",
+  blurb: "Neon night: magenta and cyan, glow strokes, light-streak trails; bouncy and quick.",
+  bg: "#0d0221",
+  panel: "#150530",
+  fg: "#fdf6ff",
+  muted: "#c2aee3",
+  faint: "#2c1252",
+  border: "#47237a",
+  accent: "#ff3cac",
+  ok: "#4dffc3",
+  warn: "#ffc857",
+  bad: "#ff4d6d",
+  info: "#2de2e6",
+  lock: "#c49bff",
+  orbNear: "#ffffff",
+  orbFar: "#5b1a8a",
+  glow: { outer: "#ff3cac", inner: "#2de2e6", a: 0.34 },
+  roles: { fast: "#ffe066", small: "#2de2e6", large: "#ff3cac", council: "#9d7bff", agent: "#ff9e4d" },
+  providers: { local: "#2de2e6", anthropic: "#ff9e4d", openai: "#4dffc3", google: "#6c9bff", groq: "#ffe066", opencode: "#c49bff", multi: "#9d7bff" },
+  planet: "neon",
+  trackDash: "3 4",
+  trailStyle: "streak",
+  track: 0.55,
+  motion: { split: 1, decay: 4.5, freq: 13, trail: 10, trailDt: 0.045, pulse: 9, ease: 0.42 }
+};
+var THEMES = { talk, canvas, dash, glass, terminal, paper, synth };
+var THEME_NAMES = Object.freeze(Object.keys(THEMES));
 function theme(t) {
   if (!t) return talk;
   if (typeof t === "string") return THEMES[t] ?? talk;
-  return { ...talk, ...t, roles: { ...talk.roles, ...t.roles ?? {} } };
+  if (t.name && THEMES[t.name] === t) return t;
+  return { ...talk, ...t, roles: { ...talk.roles, ...t.roles ?? {} }, providers: { ...talk.providers, ...t.providers ?? {} }, motion: { ...MOTION, ...t.motion ?? {} } };
 }
 var roleTint = (th, role) => th.roles[role] ?? th.muted;
+var laneHue = (th, lane) => lane?.hue ?? (lane?.provider && th.providers?.[lane.provider]) ?? roleTint(th, lane?.role);
 function stateTone(th, state) {
   switch (state) {
     case "thinking":
@@ -924,6 +1287,11 @@ function stateTone(th, state) {
       return th.ok;
     case "corrected":
       return th.warn;
+    case "retrying":
+      return th.warn;
+    case "blocked":
+      return th.lock;
+    case "timeout":
     case "failed":
     case "dead":
       return th.bad;
@@ -933,206 +1301,56 @@ function stateTone(th, state) {
 }
 
 // src/orb.js
-var ORB_MODE = Object.freeze({
-  idle: "breathing",
-  // the still ring: nothing is happening
-  listening: "listening",
-  // a waveform rolling through the rings: the user is speaking
-  speaking: "listening",
-  thinking: "solving",
-  // bands scramble and click back: lanes are reasoning
-  working: "working",
-  // particles on tilted orbits: tools running
-  searching: "searching",
-  answered: "composing",
-  // an undulating sash: the voice is saying the answer
-  verified: "weaving",
-  // strands interlock: a slower lane confirmed a draft
-  corrected: "shaping",
-  // the form re-shapes: a draft was superseded
-  "barge-in": "connecting",
-  // the user cut in: links snap to the new turn
-  error: "breathing"
-});
 var ORB_STATES = Object.freeze(Object.keys(ORB_MODE));
-var STILL_STATES = /* @__PURE__ */ new Set(["idle", "error"]);
-var orbMode = (state) => ORB_MODE[state] ?? ORB_MODE.idle;
-var SOURCE = 64;
-var STILL = 0.6;
+var orbAdapters = { "thinking-orbs": thinkingOrbsAdapter, "ice-orb": iceOrbAdapter };
+function registerOrbAdapter(name, adapter) {
+  if (!adapter || typeof adapter.marks !== "function") throw new Error("an orb adapter needs marks(state, t, o)");
+  orbAdapters[name] = { name, modeOf: (s) => s, pad: () => 2, ...adapter };
+  return orbAdapters[name];
+}
+var orbAdapter = (name, th) => orbAdapters[name ?? th?.orb ?? "thinking-orbs"] ?? thinkingOrbsAdapter;
 function voiceOrbMarks(state, t, o = {}) {
   const th = theme(o.theme);
   const size = o.size ?? 64;
-  const cx = o.cx ?? size / 2;
-  const cy = o.cy ?? size / 2;
-  const mode = orbMode(state);
-  const preset = resolvePreset(mode, SOURCE);
-  const animated = !o.reduce && !STILL_STATES.has(state);
-  const frame = MODE_FRAMES[preset.mode](SOURCE, animated ? t * preset.speed : STILL, preset.opts);
-  const err = state === "error";
-  const ink = (w) => err ? th.bad : mix(th.orbNear, th.orbFar, Math.min(1, Math.max(0, w)));
-  const out = [];
-  if (th.glow) {
-    const id = `lkg${Math.round(cx)}x${Math.round(cy)}`;
-    const breathe = 1 + 0.03 * Math.sin((o.reduce ? 0 : t) * 2.1);
-    out.push(
-      `<defs><radialGradient id="${id}o"><stop offset="0" stop-color="${th.glow.outer}" stop-opacity="0.38"/><stop offset="1" stop-color="${th.glow.outer}" stop-opacity="0"/></radialGradient><radialGradient id="${id}i"><stop offset="0" stop-color="${th.glow.inner}" stop-opacity="0.22"/><stop offset="1" stop-color="${th.glow.inner}" stop-opacity="0"/></radialGradient></defs>`,
-      `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(size * 0.95 * breathe)}" fill="url(#${id}o)"/>`,
-      `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(size * 0.62 * breathe)}" fill="url(#${id}i)"/>`
-    );
-  }
-  if (state === "listening" && !o.reduce) {
-    for (let j = 0; j < 2; j++) {
-      const ph = ((t * 0.9 + j * 0.5) % 1 + 1) % 1;
-      out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(size * 0.5 * (1.05 + 0.6 * ph))}" fill="none" stroke="${th.accent}" stroke-width="1.5" stroke-opacity="${n2(0.55 * (1 - ph))}"/>`);
-    }
-  }
-  if (state === "barge-in") {
-    out.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(size * 0.5)}" fill="none" stroke="${th.warn}" stroke-width="1.6" stroke-opacity="0.85"/>`);
-  }
-  const k = size / SOURCE;
-  const marks = frame.lines.map((l) => `<line x1="${n(l.x1)}" y1="${n(l.y1)}" x2="${n(l.x2)}" y2="${n(l.y2)}" stroke="${ink(l.white)}" stroke-width="${n(l.w)}" stroke-opacity="${n2(l.a ?? 1)}"/>`);
-  for (const d of frame.dots) {
-    marks.push(`<circle cx="${n(d.x)}" cy="${n(d.y)}" r="${n(d.r)}" fill="${ink(d.white)}" fill-opacity="${n2(d.a ?? 1)}"/>`);
-  }
-  out.push(`<g data-orb="${state}" data-orb-mode="${mode}" transform="translate(${n(cx - size / 2)} ${n(cy - size / 2)}) scale(${k.toFixed(4)})">${marks.join("")}</g>`);
-  return out.join("");
+  const a = orbAdapter(o.orb, th);
+  return a.marks(state, t, { ...o, theme: th, size, cx: o.cx ?? size / 2, cy: o.cy ?? size / 2 });
 }
 function renderVoiceOrb(state, t, o = {}) {
+  const th = theme(o.theme);
   const size = o.size ?? 64;
-  const pad = theme(o.theme).glow ? size * 0.5 : 2;
+  const pad = orbAdapter(o.orb, th).pad(size, th);
   const w = size + pad * 2;
   return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orb" width="${n(w)}" height="${n(w)}" viewBox="0 0 ${n(w)} ${n(w)}" role="img" aria-label="voice: ${state}">` + voiceOrbMarks(state, t, { ...o, cx: w / 2, cy: w / 2, size }) + "</svg>";
 }
 
-// src/orbit.js
-var ORBIT_R = Object.freeze({ fast: 52, small: 68, large: 84, council: 100 });
-var PERIOD = Object.freeze({ fast: 2.4, small: 4.8, large: 9.6, council: 19.2 });
-var LOOP = 19.2;
-var PHASE = { fast: 0, small: Math.PI / 2, large: Math.PI, council: 3 * Math.PI / 2 };
-var PLANET = 5.5;
-var HALO = 12;
-var VIEW = Math.ceil(2 * (ORBIT_R.council + HALO + 2));
-var ORB = 60;
-var SPLIT_S = 1.2;
-var orbitRadius = (role) => ORBIT_R[role] ?? ORBIT_R.small;
-var lanePeriod = (role) => PERIOD[role] ?? PERIOD.small;
-var angularSpeed = (role) => TAU / lanePeriod(role);
-function laneSplit(lane, t) {
-  if (lane.since == null) return 1;
-  return spring(prog(t, lane.since, lane.since + SPLIT_S));
-}
-function orbitLayout(lanes, t, reduce = false, splitT = t) {
-  const count = /* @__PURE__ */ new Map();
-  for (const l of lanes) if (l.state !== "failed") count.set(l.role, (count.get(l.role) ?? 0) + 1);
-  const total = [...count.values()].reduce((a, b) => a + b, 0);
-  const seat = /* @__PURE__ */ new Map();
-  const parked = /* @__PURE__ */ new Map();
-  let k = 0;
-  return lanes.map((lane) => {
-    const r = orbitRadius(lane.role);
-    const split = reduce ? 1 : laneSplit(lane, splitT);
-    if (lane.state === "failed") {
-      const j2 = parked.get(r) ?? 0;
-      parked.set(r, j2 + 1);
-      const theta2 = Math.PI + j2 * 0.45;
-      return { id: lane.id, role: lane.role, r, split, theta: theta2, x: r * split * Math.sin(theta2), y: r * split * Math.cos(theta2), parked: true };
-    }
-    const j = seat.get(lane.role) ?? 0;
-    seat.set(lane.role, j + 1);
-    const theta = reduce ? Math.PI * (k + 0.5) / Math.max(1, total) : Math.PI / 4 + (PHASE[lane.role] ?? 0) + TAU * j / (count.get(lane.role) ?? 1) + angularSpeed(lane.role) * t;
-    k++;
-    return { id: lane.id, role: lane.role, r, split, theta, x: r * split * Math.sin(theta), y: r * split * Math.cos(theta), parked: false };
-  });
-}
-function trailPoint(lane, lanes, t, dt, splitT = t) {
-  const s = orbitLayout(lanes, t - dt, false, splitT - dt).find((p) => p.id === lane.id);
-  return s ? { x: s.x, y: s.y, split: s.split } : { x: 0, y: 0, split: 0 };
-}
-var TRAIL = 6;
-function planetMarks(lane, s, lanes, t, th, o, st = t) {
-  const c = lane.hue ?? roleTint(th, lane.role);
-  const C = VIEW / 2;
-  const a = clamp01(s.split * 1.6);
-  if (a <= 3e-3) return "";
-  const out = [];
-  const title = `<title>${esc(lane.role.toUpperCase())} \xB7 ${esc(lane.label ?? lane.id)} \xB7 ${esc(lane.state ?? "idle")}</title>`;
-  if (s.parked) {
-    const r2 = PLANET;
-    out.push(
-      `<circle cx="${n(C + s.x)}" cy="${n(C + s.y)}" r="${n(r2)}" fill="none" stroke="${th.bad}" stroke-width="1.3"/>`,
-      `<line x1="${n(C + s.x - r2 * 0.6)}" y1="${n(C + s.y - r2 * 0.6)}" x2="${n(C + s.x + r2 * 0.6)}" y2="${n(C + s.y + r2 * 0.6)}" stroke="${th.bad}" stroke-width="1.3"/>`
-    );
-    return `<g class="lk-planet" data-lane="${esc(lane.id)}" data-state="failed" opacity="${n2(a)}">${title}${out.join("")}</g>`;
-  }
-  if (lane.away) {
-    out.push(`<circle cx="${n(C + s.x)}" cy="${n(C + s.y)}" r="${n(PLANET)}" fill="none" stroke="${c}" stroke-width="1.3" stroke-dasharray="2 2.4" stroke-opacity="0.8"/>`);
-    return `<g class="lk-planet" data-lane="${esc(lane.id)}" data-state="away" opacity="${n2(a)}">${title}${out.join("")}</g>`;
-  }
-  if (!o.reduce && !o.paused) {
-    const stretch = Math.sqrt(angularSpeed(lane.role) / angularSpeed("fast"));
-    for (let k = TRAIL; k >= 1; k--) {
-      const p = trailPoint(lane, lanes, t, k * 0.06 * stretch, st);
-      out.push(`<circle cx="${n(C + p.x)}" cy="${n(C + p.y)}" r="${n(Math.max(1.1, PLANET * (1 - k * 0.12)))}" fill="${c}" fill-opacity="${n2((0.42 - k * 0.06) * clamp01(p.split * 1.6))}"/>`);
-    }
-  }
-  const busy = lane.state === "thinking";
-  if (busy) {
-    const pulse = o.reduce ? 0.5 : 0.5 + 0.5 * Math.sin(st * 6);
-    out.push(`<circle cx="${n(C + s.x)}" cy="${n(C + s.y)}" r="${n(PLANET * (1.9 + 0.35 * pulse))}" fill="${c}" fill-opacity="${n2(0.16 + 0.12 * pulse)}"/>`);
-  }
-  if (lane.pulseAt != null && st >= lane.pulseAt && st < lane.pulseAt + 0.9) {
-    const ph = (st - lane.pulseAt) / 0.9;
-    out.push(`<circle cx="${n(C + s.x)}" cy="${n(C + s.y)}" r="${n(PLANET * (1.2 + 2.2 * ph))}" fill="none" stroke="${c}" stroke-width="1.2" stroke-opacity="${n2(0.8 * (1 - ph))}"/>`);
-  }
-  const r = PLANET * (busy ? 1.1 : 1);
-  out.push(
-    `<circle cx="${n(C + s.x)}" cy="${n(C + s.y)}" r="${n(r)}" fill="${c}" stroke="${th.bg}" stroke-width="0.9"/>`,
-    `<circle cx="${n(C + s.x - r * 0.3)}" cy="${n(C + s.y - r * 0.3)}" r="${n(r * 0.33)}" fill="#ffffff" fill-opacity="0.45"/>`
-  );
-  return `<g class="lk-planet" data-lane="${esc(lane.id)}" data-state="${esc(lane.state ?? "idle")}" opacity="${n2(a)}">${title}${out.join("")}</g>`;
-}
-function tracks(lanes, layout, th) {
-  const C = VIEW / 2;
-  const roles = [...new Set(lanes.map((l) => l.role))];
-  return roles.map((role) => {
-    const split = Math.max(...layout.filter((p) => p.role === role).map((p) => Math.min(1, p.split)));
-    if (split <= 3e-3) return "";
-    return `<circle class="lk-track" data-ring="${role}" cx="${C}" cy="${C}" r="${n(orbitRadius(role) * split)}" fill="none" stroke="${roleTint(th, role)}" stroke-width="1.1" stroke-dasharray="2 5" stroke-opacity="${n2(th.track * split)}"/>`;
-  }).join("");
-}
-function renderLaneOrbit(view, t, o = {}) {
-  const th = theme(o.theme);
-  const lanes = view?.lanes ?? [];
-  const ot = o.orbitT ?? t;
-  const size = o.size ?? 240;
-  const layout = orbitLayout(lanes, ot, o.reduce, t);
-  const C = VIEW / 2;
-  const state = view?.call?.state ?? "idle";
-  const planets = lanes.map((l, i) => planetMarks(l, layout[i], lanes, ot, th, o, t)).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${size}" viewBox="0 0 ${VIEW} ${VIEW}" role="img" aria-label="voice ${esc(state)}, ${lanes.length} lanes">` + tracks(lanes, layout, th) + voiceOrbMarks(state, t, { cx: C, cy: C, size: ORB, theme: th, reduce: o.reduce }) + planets + "</svg>";
-}
-
 // src/model.js
-var ROLES = Object.freeze(["fast", "small", "large", "council"]);
-var LANE_STATES = Object.freeze(["idle", "thinking", "answered", "verified", "corrected", "failed"]);
+var ROLES = Object.freeze(["fast", "small", "large", "council", "agent"]);
+var LANE_STATES = Object.freeze(["idle", "thinking", "answered", "verified", "corrected", "superseded", "failed", "timeout", "retrying", "blocked", "retired"]);
 var CATALOG = Object.freeze({
   "qwen3-0.6b-q8": { label: "Qwen3 0.6B Q8", provider: "local", billing: "free", effort: "min" },
   "qwen3-1.7b": { label: "Qwen3 1.7B", provider: "local", billing: "free", effort: "min" },
   "qwen3.5-4b": { label: "Qwen3.5 4B", provider: "local", billing: "free", effort: "standard" },
+  "qwen3.5-27b": { label: "Qwen3.5 27B", provider: "local", billing: "free", effort: "high" },
   "llama-3.1-8b-instant": { label: "Llama 3.1 8B", provider: "groq", billing: "free", effort: "min" },
   "claude-haiku-4-5": { label: "Claude Haiku 4.5", provider: "anthropic", billing: "subscription", effort: "min" },
   "claude-sonnet-5": { label: "Claude Sonnet 5", provider: "anthropic", billing: "subscription", effort: "high" },
   "claude-opus-5-5": { label: "Claude Opus 5.5", provider: "anthropic", billing: "subscription", effort: "high" },
+  "gpt-5.2": { label: "GPT-5.2", provider: "openai", billing: "subscription", effort: "high" },
+  "gpt-5-mini": { label: "GPT-5 mini", provider: "openai", billing: "subscription", effort: "standard" },
+  "gemini-3-pro": { label: "Gemini 3 Pro", provider: "google", billing: "subscription", effort: "high" },
+  "gemini-3-flash": { label: "Gemini 3 Flash", provider: "google", billing: "free", effort: "min" },
   "deepseek-v4.1-flash-free": { label: "DeepSeek V4.1 Flash", provider: "opencode", billing: "free", effort: "standard" },
-  "socratic-council": { label: "Socratic council", provider: "multi", billing: "subscription", effort: "max" }
+  "socratic-council": { label: "Socratic council", provider: "multi", billing: "subscription", effort: "max" },
+  "coding-agent": { label: "Coding agent", provider: "anthropic", billing: "subscription", effort: "max" }
 });
 var EFFORT_PIPS = Object.freeze({ min: 1, standard: 2, high: 3, max: 4 });
 function inferRole(name, role) {
   if (role && ROLES.includes(role)) return role;
-  const m = /fast|small|large|council/i.exec(String(name ?? ""));
+  const m = /fast|small|large|council|agent/i.exec(String(name ?? ""));
   return m ? m[0].toLowerCase() : "small";
 }
 var laneStateOf = (s) => s === "dead" ? "failed" : LANE_STATES.includes(s) ? s : "idle";
+var PINNED = /* @__PURE__ */ new Set(["thinking", "failed", "timeout", "retrying", "blocked", "retired"]);
 var isLaneStatus = (x) => Boolean(x) && Array.isArray(x.lanes) && ("session_id" in x || "open" in x || "revision" in x);
 function describe(cfg) {
   const known = CATALOG[cfg.model] ?? {};
@@ -1148,6 +1366,8 @@ function normalize(input, config = []) {
   if (isLaneStatus(src)) return fromLaneStatus(src);
   const entries = Array.isArray(src.entries) ? src.entries : [];
   const states = src.lanes && typeof src.lanes === "object" && !Array.isArray(src.lanes) ? src.lanes : {};
+  const models = src.models && typeof src.models === "object" ? src.models : {};
+  const blocked = Array.isArray(src.blocked) ? src.blocked : [];
   const cfgs = Array.isArray(config) ? config : [];
   const ids = [...cfgs.map((c) => String(c.id ?? c.author)), ...Object.keys(states), ...entries.map((e) => String(e.author))];
   const seen = /* @__PURE__ */ new Set();
@@ -1155,26 +1375,49 @@ function normalize(input, config = []) {
   for (const id of ids) {
     if (!id || id === "undefined" || seen.has(id)) continue;
     seen.add(id);
-    const cfg = cfgs.find((c) => String(c.id ?? c.author) === id) ?? { id };
+    const base = cfgs.find((c) => String(c.id ?? c.author) === id) ?? { id };
+    const cfg = models[id] && models[id] !== base.model ? { id, role: base.role, model: models[id], since: base.since } : base;
     const own = entries.filter((e) => String(e.author) === id);
     const checked = entries.filter((e) => e.verified_by != null && String(e.verified_by) === id);
     const last = own[own.length - 1];
     const lastCheck = checked[checked.length - 1];
     const raw = states[id];
-    let state = raw === "failed" ? "failed" : raw === "thinking" ? "thinking" : raw ? laneStateOf(raw) : "idle";
+    let state = raw ? laneStateOf(raw) : "idle";
     let text = null;
     let entryId = null;
+    let kind = null;
+    let progress = null;
+    let to = null;
     const latest = lastCheck && (!last || (lastCheck.updated ?? 0) > (last.updated ?? 0)) ? lastCheck : last;
     if (latest) {
       text = latest.text;
       entryId = latest.id;
-      if (state !== "thinking" && state !== "failed") {
+      kind = latest === last ? latest.kind ?? "answer" : "answer";
+      if (kind === "meta") to = latest.to ?? null;
+      if (!PINNED.has(state)) {
         state = latest === lastCheck && latest !== last ? "verified" : latest.status === "verified" ? "verified" : latest.status === "corrected" ? "corrected" : "answered";
       }
     }
-    lanes.push({ id, role: inferRole(id, cfg.role), model: cfg.model ?? null, ...describe(cfg), state, text, entryId, since: cfg.since, away: Boolean(cfg.away) });
+    const prog2 = own.filter((e) => e.kind === "progress").pop();
+    if (prog2) progress = Number(prog2.progress ?? 0);
+    const block = blocked.filter((b) => String(b.author) === id).pop();
+    lanes.push({
+      id,
+      role: inferRole(id, cfg.role),
+      model: cfg.model ?? null,
+      ...describe(cfg),
+      state,
+      text,
+      entryId,
+      kind,
+      to,
+      progress,
+      note: block ? block.reason ?? "blocked by the privacy filter" : null,
+      since: base.since,
+      away: Boolean(base.away)
+    });
   }
-  return { epoch: Number(src.epoch ?? 0), entries, lanes, open: true };
+  return { epoch: Number(src.epoch ?? 0), entries, lanes, open: true, council: src.council ?? null };
 }
 function fromLaneStatus(src) {
   const lanes = src.lanes.map((l, i) => {
@@ -1188,21 +1431,655 @@ function fromLaneStatus(src) {
       state: laneStateOf(l.state),
       text: l.state === "dead" ? l.error ?? "not answering" : l.entry?.text ?? (l.researching ? `Working on \u201C${l.researching}\u201D` : null),
       entryId: null,
+      kind: null,
+      to: null,
+      progress: null,
+      note: null,
       since: void 0,
       away: false
     };
   });
-  return { epoch: Number(src.epoch ?? 0), entries: [], lanes, open: src.open !== false };
+  return { epoch: Number(src.epoch ?? 0), entries: [], lanes, open: src.open !== false, council: null };
+}
+
+// src/fx.js
+var FX_DUR = Object.freeze({
+  spawn: 0.6,
+  packet: 0.75,
+  verify: 1.4,
+  correct: 1.2,
+  escalate: 1,
+  verdict: 1,
+  bump: 0.9,
+  refused: 1.2,
+  error: 0.9,
+  retry: 0.9,
+  rebind: 0.9,
+  retire: 1,
+  block: 1.2,
+  conflict: 1,
+  think: 0.45,
+  progress: 0.75,
+  "council-start": 0.9,
+  "council-round": 1,
+  "council-verdict": 1,
+  "council-close": 0.6
+});
+var LANE_FX = { timeout: "error", failed: "error", retrying: "retry", blocked: "block", retired: "retire", thinking: "think" };
+function fxFromReads(prev, next, at) {
+  const out = [];
+  const p = prev ?? { epoch: 0, entries: [], lanes: {}, dropped: [] };
+  const n3 = next ?? {};
+  const epoch = Number(n3.epoch ?? 0);
+  const pe = new Map((p.entries ?? []).map((e) => [e.id, e]));
+  const ne = new Map((n3.entries ?? []).map((e) => [e.id, e]));
+  if (epoch > Number(p.epoch ?? 0)) out.push({ kind: "bump", at, epoch, from: Number(p.epoch ?? 0) });
+  for (const e of n3.entries ?? []) {
+    const old = pe.get(e.id);
+    if (!old) {
+      const author = String(e.author);
+      if (e.kind === "progress") out.push({ kind: "progress", at, lane: author, epoch: e.epoch, progress: e.progress ?? 0 });
+      else if (e.kind === "verdict") out.push({ kind: "verdict", at, lane: author, epoch: e.epoch, target: e.supersedes != null ? pe.get(e.supersedes)?.author ?? null : null });
+      else if (e.supersedes != null) out.push({ kind: "correct", at, lane: author, target: pe.get(e.supersedes)?.author ?? null, epoch: e.epoch, entry: e.kind ?? "answer" });
+      else if (e.kind === "meta") out.push({ kind: "escalate", at, lane: author, target: e.to ?? null, epoch: e.epoch });
+      else out.push({ kind: "packet", at, lane: author, epoch: e.epoch, entry: e.kind ?? "answer" });
+      if (e.disputes != null) {
+        const d = pe.get(e.disputes) ?? ne.get(e.disputes);
+        out.push({ kind: "conflict", at, lane: author, target: d ? String(d.verified_by ?? d.author) : null, epoch: e.epoch });
+      }
+    } else if (old.status !== "verified" && e.status === "verified") {
+      out.push({ kind: "verify", at, lane: e.verified_by != null ? String(e.verified_by) : null, target: String(e.author), epoch: e.epoch });
+    }
+  }
+  const pd = (p.dropped ?? []).length;
+  for (const d of (n3.dropped ?? []).slice(pd)) out.push({ kind: "refused", at, lane: String(d.author), epoch: Number(d.epoch ?? 0), now: epoch });
+  const pl = epoch > Number(p.epoch ?? 0) ? {} : p.lanes ?? {};
+  for (const [id, s] of Object.entries(n3.lanes ?? {})) {
+    if (pl[id] === s) continue;
+    const kind = LANE_FX[s];
+    if (kind) out.push({ kind, at, lane: id, epoch });
+  }
+  for (const [id, m] of Object.entries(n3.models ?? {})) {
+    const was = (p.models ?? {})[id];
+    if (was !== m) out.push({ kind: "rebind", at, lane: id, from: was ?? null, to: m });
+  }
+  const pc = p.council;
+  const nc = n3.council;
+  if (nc) {
+    if (!pc || pc.id !== nc.id) out.push({ kind: "council-start", at, id: nc.id, seats: nc.seats ?? [], rounds: nc.rounds ?? 3, topic: nc.topic ?? "" });
+    if (pc && pc.id === nc.id && nc.round !== pc.round && nc.round > 0) out.push({ kind: "council-round", at, id: nc.id, n: nc.round, of: nc.rounds });
+    else if ((!pc || pc.id !== nc.id) && nc.round > 0) out.push({ kind: "council-round", at, id: nc.id, n: nc.round, of: nc.rounds });
+    if (nc.status === "verdict" && pc?.status !== "verdict") out.push({ kind: "council-verdict", at, id: nc.id });
+    if (nc.status === "closed" && pc?.status !== "closed") out.push({ kind: "council-close", at, id: nc.id });
+  }
+  return out;
+}
+function fxFrom(reads) {
+  const out = [];
+  for (let i = 1; i < reads.length; i++) out.push(...fxFromReads(reads[i - 1].read, reads[i].read, reads[i].at));
+  return out;
+}
+var liveFx = (fx, t, slack = 0) => (fx ?? []).filter((f3) => f3.at <= t && t - f3.at <= (FX_DUR[f3.kind] ?? 1) + slack);
+
+// src/orbit.js
+var ORBIT_R = Object.freeze({ fast: 60, small: 76, large: 92, council: 108, agent: 120 });
+var EPOCH_R = 132;
+var PERIOD = Object.freeze({ fast: 2.4, small: 4.8, large: 9.6, council: 19.2, agent: 19.2 });
+var LOOP = 19.2;
+var PHASE = { fast: 0, small: Math.PI / 2, large: Math.PI, council: 3 * Math.PI / 2, agent: Math.PI / 3 };
+var PLANET = 6.5;
+var VIEW = 2 * (EPOCH_R + 12);
+var SLATE_Y = VIEW / 2 + EPOCH_R + 20;
+var VIEW_H = SLATE_Y + 14;
+var C = VIEW / 2;
+var ORB = 84;
+var SPLIT_S = 1.2;
+var SEAT_EASE = 1;
+var RETIRE_S = 0.9;
+var orbitRadius = (role) => ORBIT_R[role] ?? ORBIT_R.small;
+var lanePeriod = (role) => PERIOD[role] ?? PERIOD.small;
+var angularSpeed = (role) => TAU / lanePeriod(role);
+function laneSplit(lane, t, motion) {
+  const m = motion ?? { split: SPLIT_S, decay: 6.5, freq: 9 };
+  let s = lane.since == null ? 1 : springK(prog(t, lane.since, lane.since + m.split), m.decay, m.freq);
+  if (lane.retiredAt != null) s *= 1 - io(prog(t, lane.retiredAt, lane.retiredAt + RETIRE_S));
+  return s;
+}
+function laneClock(lane, t) {
+  let lost = 0;
+  for (const [a, b] of lane.hold ?? []) {
+    if (t <= a) continue;
+    lost += Math.min(t, b ?? Infinity) - a;
+  }
+  return t - lost;
+}
+function orbitLayout(lanes, t, reduce = false, splitT = t, motion) {
+  const roleLanes = /* @__PURE__ */ new Map();
+  for (const l of lanes) if (!(l.state === "failed" && !(l.hold ?? []).length)) {
+    if (!roleLanes.has(l.role)) roleLanes.set(l.role, []);
+    roleLanes.get(l.role).push(l);
+  }
+  const total = [...roleLanes.values()].reduce((a, b) => a + b.length, 0);
+  const parked = /* @__PURE__ */ new Map();
+  let k = 0;
+  return lanes.map((lane) => {
+    const r = orbitRadius(lane.role);
+    const split = reduce ? lane.retiredAt != null && splitT >= lane.retiredAt + RETIRE_S ? 0 : 1 : laneSplit(lane, splitT, motion);
+    if (lane.state === "failed" && !(lane.hold ?? []).length) {
+      const j2 = parked.get(r) ?? 0;
+      parked.set(r, j2 + 1);
+      const theta2 = Math.PI + j2 * 0.45;
+      return { id: lane.id, role: lane.role, r, split, theta: theta2, x: r * split * Math.sin(theta2), y: r * split * Math.cos(theta2), parked: true };
+    }
+    const peers = roleLanes.get(lane.role);
+    const j = peers.indexOf(lane);
+    const out = peers.filter((p) => p.since == null || p.since <= splitT);
+    const kNow = Math.max(1, out.length);
+    let offset = TAU * j / Math.max(kNow, j + 1);
+    if (!reduce && kNow >= 2 && j < kNow - 1) {
+      const newest = out[kNow - 1].since;
+      if (newest != null) offset = lerp2(TAU * j / (kNow - 1), TAU * j / kNow, (1 - Math.cos(Math.PI * prog(splitT, newest, newest + SEAT_EASE))) / 2);
+    }
+    let theta;
+    if (reduce) theta = Math.PI * (k + 0.5) / Math.max(1, total);
+    else {
+      theta = Math.PI / 4 + (PHASE[lane.role] ?? 0) + offset + angularSpeed(lane.role) * laneClock(lane, t);
+      if (lane.retiredAt != null) theta += Math.PI * io(prog(splitT, lane.retiredAt, lane.retiredAt + RETIRE_S));
+    }
+    k++;
+    return { id: lane.id, role: lane.role, r, split, theta, x: r * split * Math.sin(theta), y: r * split * Math.cos(theta), parked: false };
+  });
+}
+function trailPoint(lane, lanes, t, dt, splitT = t, motion) {
+  const s = orbitLayout(lanes, t - dt, false, splitT - dt, motion).find((p) => p.id === lane.id);
+  return s ? { x: s.x, y: s.y, split: s.split } : { x: 0, y: 0, split: 0 };
+}
+var ROLE_SHAPE = { fast: "diamond", small: "circle", large: "square", council: "triangle", agent: "hex" };
+function shape(kind, x, y, r, attrs) {
+  if (kind === "diamond") return `<path d="M${n(x)} ${n(y - r * 1.25)}L${n(x + r * 1.25)} ${n(y)}L${n(x)} ${n(y + r * 1.25)}L${n(x - r * 1.25)} ${n(y)}Z" ${attrs}/>`;
+  if (kind === "square") return `<rect x="${n(x - r)}" y="${n(y - r)}" width="${n(2 * r)}" height="${n(2 * r)}" ${attrs}/>`;
+  if (kind === "triangle") return `<path d="M${n(x)} ${n(y - r * 1.3)}L${n(x + r * 1.2)} ${n(y + r * 0.85)}L${n(x - r * 1.2)} ${n(y + r * 0.85)}Z" ${attrs}/>`;
+  if (kind === "hex") return `<path d="${[0, 1, 2, 3, 4, 5].map((i) => `${i ? "L" : "M"}${n(x + r * 1.15 * Math.cos(Math.PI / 3 * i))} ${n(y + r * 1.15 * Math.sin(Math.PI / 3 * i))}`).join("")}Z" ${attrs}/>`;
+  return `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" ${attrs}/>`;
+}
+function body(th, role, x, y, r, c) {
+  switch (th.planet) {
+    case "glyph":
+      return shape(ROLE_SHAPE[role] ?? "circle", x, y, r * 0.86, `fill="${c}"`);
+    case "ink":
+      return `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r + 1.6)}" fill="${th.panel}" stroke="${c}" stroke-width="0.8"/><circle cx="${n(x)}" cy="${n(y)}" r="${n(r * 0.78)}" fill="${c}"/>`;
+    case "gem":
+      return `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r + 2.4)}" fill="none" stroke="${c}" stroke-width="0.7" stroke-opacity="0.55"/><circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="${c}" stroke="${th.bg}" stroke-width="0.9"/><circle cx="${n(x - r * 0.32)}" cy="${n(y - r * 0.32)}" r="${n(r * 0.3)}" fill="#fffaf0" fill-opacity="0.6"/>`;
+    case "glass":
+      return `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="${c}" fill-opacity="0.72" stroke="#ffffff" stroke-width="1" stroke-opacity="0.85"/><path d="M${n(x - r * 0.62)} ${n(y - r * 0.12)}A${n(r * 0.66)} ${n(r * 0.66)} 0 0 1 ${n(x + r * 0.2)} ${n(y - r * 0.64)}" fill="none" stroke="#ffffff" stroke-width="1.1" stroke-linecap="round" stroke-opacity="0.9"/>`;
+    case "neon":
+      return `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r * 2.3)}" fill="${c}" fill-opacity="0.16"/><circle cx="${n(x)}" cy="${n(y)}" r="${n(r * 1.45)}" fill="${c}" fill-opacity="0.28"/><circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="#ffffff" stroke="${c}" stroke-width="1.8"/>`;
+    default:
+      return `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="${c}" stroke="${th.bg}" stroke-width="0.9"/><circle cx="${n(x - r * 0.3)}" cy="${n(y - r * 0.3)}" r="${n(r * 0.33)}" fill="#ffffff" fill-opacity="0.45"/>`;
+  }
+}
+function trail(th, pts, c) {
+  const out = [];
+  const N = pts.length;
+  if (!N) return "";
+  if (th.trailStyle === "arc" || th.trailStyle === "streak") {
+    for (let i = 0; i < N - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const k = 1 - i / N;
+      const vis = clamp01(Math.min(a.split, b.split) * 1.6);
+      if (th.trailStyle === "streak") {
+        out.push(
+          `<line x1="${n(C + a.x)}" y1="${n(C + a.y)}" x2="${n(C + b.x)}" y2="${n(C + b.y)}" stroke="${c}" stroke-width="${n(PLANET * 1.6 * k)}" stroke-linecap="round" stroke-opacity="${n2(0.16 * k * vis)}"/>`,
+          `<line x1="${n(C + a.x)}" y1="${n(C + a.y)}" x2="${n(C + b.x)}" y2="${n(C + b.y)}" stroke="${c}" stroke-width="${n(1.6 * k + 0.4)}" stroke-linecap="round" stroke-opacity="${n2(0.85 * k * vis)}"/>`
+        );
+      } else {
+        out.push(`<line x1="${n(C + a.x)}" y1="${n(C + a.y)}" x2="${n(C + b.x)}" y2="${n(C + b.y)}" stroke="${c}" stroke-width="${n(0.6 + 2.2 * k)}" stroke-linecap="round" stroke-opacity="${n2(0.7 * k * vis)}"/>`);
+      }
+    }
+    return out.join("");
+  }
+  for (let i = N - 1; i >= 1; i--) {
+    const p = pts[i];
+    const vis = clamp01(p.split * 1.6);
+    const rr = Math.max(1.1, PLANET * (1 - i / N * 0.75));
+    const a = (0.45 - i / N * 0.4) * vis;
+    if (th.trailStyle === "pixels") out.push(`<rect x="${n(C + p.x - rr * 0.55)}" y="${n(C + p.y - rr * 0.55)}" width="${n(rr * 1.1)}" height="${n(rr * 1.1)}" fill="${c}" fill-opacity="${n2(a)}"/>`);
+    else out.push(`<circle cx="${n(C + p.x)}" cy="${n(C + p.y)}" r="${n(rr)}" fill="${c}" fill-opacity="${n2(a)}"/>`);
+  }
+  return out.join("");
+}
+var arc = (x, y, r, k, attrs) => {
+  const len = TAU * r;
+  return `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="none" stroke-dasharray="${n(len * clamp01(k))} ${n(len)}" transform="rotate(-90 ${n(x)} ${n(y)})" ${attrs}/>`;
+};
+function hueAt(th, lane, t) {
+  let c = laneHue(th, lane);
+  const ease = th.motion?.ease ?? 0.44;
+  if (lane.modelAt != null && t - lane.modelAt < ease) {
+    const was = laneHue(th, { ...lane, provider: lane.prevProvider });
+    c = mix(was, c, io(clamp01((t - lane.modelAt) / ease)));
+  }
+  const stalled = lane.state === "timeout" || lane.state === "failed" && (lane.hold ?? []).length;
+  if (stalled) c = mix(c, th.bad, io(clamp01((t - (lane.stateAt ?? 0)) / ease)));
+  else if ((lane.prevState === "timeout" || lane.prevState === "failed") && lane.stateAt != null && t - lane.stateAt < ease) c = mix(th.bad, c, io(clamp01((t - lane.stateAt) / ease)));
+  return c;
+}
+function planetMarks(lane, s, lanes, t, th, o, st, tug) {
+  const c = hueAt(th, lane, st);
+  const a = clamp01(s.split * 1.6);
+  if (a <= 3e-3) return "";
+  const out = [];
+  const title = `<title>${esc(lane.role.toUpperCase())} \xB7 ${esc(lane.label ?? lane.id)} \xB7 ${esc(lane.state ?? "idle")}</title>`;
+  const x = C + s.x + (tug?.x ?? 0);
+  const y = C + s.y + (tug?.y ?? 0);
+  if (s.parked) {
+    const r2 = PLANET;
+    out.push(
+      `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r2)}" fill="none" stroke="${th.bad}" stroke-width="1.3"/>`,
+      `<line x1="${n(x - r2 * 0.6)}" y1="${n(y - r2 * 0.6)}" x2="${n(x + r2 * 0.6)}" y2="${n(y + r2 * 0.6)}" stroke="${th.bad}" stroke-width="1.3"/>`
+    );
+    return `<g class="lk-planet" data-lane="${esc(lane.id)}" data-state="failed" opacity="${n2(a)}">${title}${out.join("")}</g>`;
+  }
+  if (lane.away) {
+    out.push(`<circle cx="${n(x)}" cy="${n(y)}" r="${n(PLANET)}" fill="none" stroke="${c}" stroke-width="1.3" stroke-dasharray="2 2.4" stroke-opacity="0.8"/>`);
+    return `<g class="lk-planet" data-lane="${esc(lane.id)}" data-state="away" opacity="${n2(a)}">${title}${out.join("")}</g>`;
+  }
+  const m = th.motion;
+  const busy = lane.state === "thinking";
+  const stalled = (lane.hold ?? []).some(([h0, h1]) => st >= h0 && (h1 == null || st < h1));
+  if (!o.reduce && !o.paused && !stalled) {
+    const stretch = Math.sqrt(angularSpeed(lane.role) / angularSpeed("fast"));
+    const grow = busy ? 1.6 : 1;
+    const count = Math.round(m.trail * grow);
+    const pts = [{ x: s.x, y: s.y, split: s.split }];
+    for (let k = 1; k <= count; k++) pts.push(trailPoint(lane, lanes, t, k * m.trailDt * stretch, st, m));
+    out.push(trail(th, pts, c));
+  }
+  if (busy) {
+    const pulse = o.reduce ? 0.5 : 0.5 + 0.5 * Math.sin(st * m.pulse);
+    const grow = io(clamp01((st - (lane.stateAt ?? 0)) / m.ease));
+    out.push(`<circle cx="${n(x)}" cy="${n(y)}" r="${n(PLANET * (1.9 + 0.4 * pulse) * grow)}" fill="${c}" fill-opacity="${n2((0.14 + 0.12 * pulse) * grow)}"/>`);
+  }
+  if (lane.pulseAt != null && st >= lane.pulseAt && st < lane.pulseAt + 0.9) {
+    const ph = (st - lane.pulseAt) / 0.9;
+    out.push(`<circle cx="${n(x)}" cy="${n(y)}" r="${n(PLANET * (1.2 + 2.2 * eo(ph)))}" fill="none" stroke="${c}" stroke-width="1.2" stroke-opacity="${n2(0.8 * (1 - ph))}"/>`);
+  }
+  const blocked = lane.state === "blocked";
+  const r = PLANET * (busy ? 1.1 : 1);
+  let bx = x;
+  if (blocked && !o.reduce) {
+    const k = clamp01((st - (lane.stateAt ?? 0)) / 0.5);
+    bx += 2.2 * Math.sin(st * 38) * (1 - k);
+  }
+  out.push(`<g opacity="${n2(blocked ? lerp2(1, 0.42, io(clamp01((st - (lane.stateAt ?? 0)) / m.ease))) : 1)}">${body(th, lane.role, bx, y, r, c)}</g>`);
+  const ease = m.ease;
+  if (lane.state === "timeout") {
+    const k = io(clamp01((st - (lane.stateAt ?? 0)) / ease));
+    out.push(
+      `<circle cx="${n(x)}" cy="${n(y)}" r="${n(PLANET + 4)}" fill="none" stroke="${th.bad}" stroke-width="1.3" stroke-dasharray="2.2 2.2" stroke-opacity="${n2(0.9 * k)}"/>`,
+      `<path d="M${n(x)} ${n(y - 2.6)}V${n(y)}L${n(x + 2)} ${n(y + 1.4)}" fill="none" stroke="${th.bg}" stroke-width="1.2" stroke-linecap="round" opacity="${n2(k)}"/>`
+    );
+  }
+  if (lane.state === "retrying" && !o.reduce) {
+    const k = io(clamp01((st - (lane.stateAt ?? 0)) / ease));
+    const rr = PLANET + 4;
+    out.push(`<g transform="rotate(${n(st * 300 % 360)} ${n(x)} ${n(y)})">${arc(x, y, rr, 0.3, `stroke="${th.warn}" stroke-width="1.5" stroke-linecap="round" stroke-opacity="${n2(k)}"`)}</g>`);
+  }
+  if (blocked) {
+    const k = io(clamp01((st - (lane.stateAt ?? 0)) / ease));
+    const lx = x + PLANET + 5;
+    const ly = y - PLANET - 3;
+    out.push(`<g opacity="${n2(k)}" transform="translate(${n(lx)} ${n(ly)}) scale(${n2(0.7 + 0.3 * springK(clamp01((st - (lane.stateAt ?? 0)) / 0.6), 6, 10))})"><rect x="-4.2" y="-1" width="8.4" height="6.6" rx="1.2" fill="${th.lock}"/><path d="M-2.6 -1V-3.2A2.6 2.6 0 0 1 2.6 -3.2V-1" fill="none" stroke="${th.lock}" stroke-width="1.4"/><circle cx="0" cy="2.2" r="0.9" fill="${th.bg}"/></g>`);
+  }
+  if (lane.progress != null && !blocked) {
+    const k = clamp01(lane.progress);
+    out.push(arc(x, y, PLANET + 4.5, 1, `stroke="${th.faint}" stroke-width="1.6"`), arc(x, y, PLANET + 4.5, k, `stroke="${th.ok}" stroke-width="1.6" stroke-linecap="round"`));
+  }
+  return `<g class="lk-planet" data-lane="${esc(lane.id)}" data-state="${esc(lane.state ?? "idle")}" opacity="${n2(a)}">${title}${out.join("")}</g>`;
+}
+function tracks(lanes, layout, th) {
+  const roles = [...new Set(lanes.map((l) => l.role))];
+  return roles.map((role) => {
+    const split = Math.max(...layout.filter((p) => p.role === role).map((p) => Math.min(1, p.split)));
+    if (split <= 3e-3) return "";
+    const dash2 = th.trackDash ? ` stroke-dasharray="${th.trackDash}" stroke-linecap="round"` : "";
+    return `<circle class="lk-track" data-ring="${role}" cx="${C}" cy="${C}" r="${n(orbitRadius(role) * split)}" fill="none" stroke="${roleTint(th, role)}" stroke-width="${th.trackDash ? 1.1 : 0.7}"${dash2} stroke-opacity="${n2(th.track * split)}"/>`;
+  }).join("");
+}
+function toSlate(p0) {
+  const end = { x: 0, y: SLATE_Y - C - 7 };
+  const ctl = { x: p0.x * 1.35, y: Math.max(p0.y, 0) * 0.6 + 70 };
+  return (u) => ({ x: (1 - u) * (1 - u) * p0.x + 2 * (1 - u) * u * ctl.x + u * u * end.x, y: (1 - u) * (1 - u) * p0.y + 2 * (1 - u) * u * ctl.y + u * u * end.y });
+}
+function between(p0, p1, bend = 0.35) {
+  const mx = (p0.x + p1.x) / 2;
+  const my = (p0.y + p1.y) / 2;
+  const ctl = { x: mx * (1 - bend), y: my * (1 - bend) };
+  return (u) => ({ x: (1 - u) * (1 - u) * p0.x + 2 * (1 - u) * u * ctl.x + u * u * p1.x, y: (1 - u) * (1 - u) * p0.y + 2 * (1 - u) * u * ctl.y + u * u * p1.y });
+}
+function packetDot(th, x, y, c, kind, op) {
+  if (op <= 3e-3) return "";
+  if (kind === "meta") return `<path d="M${n(x)} ${n(y - 4)}L${n(x + 4)} ${n(y)}L${n(x)} ${n(y + 4)}L${n(x - 4)} ${n(y)}Z" fill="${c}" stroke="${th.bg}" stroke-width="0.8" opacity="${n2(op)}"/>`;
+  if (th.planet === "glyph") return `<rect x="${n(x - 2.6)}" y="${n(y - 2.6)}" width="5.2" height="5.2" fill="${c}" opacity="${n2(op)}"/>`;
+  return `<circle cx="${n(x)}" cy="${n(y)}" r="3.2" fill="${c}" stroke="${th.bg}" stroke-width="0.8" opacity="${n2(op)}"/>`;
+}
+function flight(th, path, a, dur, t, c, kind, voidAt) {
+  if (t < a) return "";
+  const u = clamp01((t - a) / dur);
+  if (u >= 1 && (voidAt == null || voidAt > a + dur)) return "";
+  let op = 1;
+  const out = [];
+  if (voidAt != null && t >= voidAt && voidAt < a + dur) {
+    const k = clamp01((t - voidAt) / 0.35);
+    if (k >= 1) return "";
+    op = 1 - k;
+    const p2 = path(io(clamp01((voidAt - a) / dur)));
+    out.push(`<circle cx="${n(C + p2.x)}" cy="${n(C + p2.y)}" r="${n(3 + 9 * eo(k))}" fill="none" stroke="${th.warn}" stroke-width="1" stroke-dasharray="1.5 2" stroke-opacity="${n2(0.9 * (1 - k))}"/>`);
+    out.push(packetDot(th, C + p2.x, C + p2.y, c, kind, op * 0.6));
+    return out.join("");
+  }
+  for (let i = 4; i >= 1; i--) {
+    const q = path(io(clamp01(u - i * 0.035)));
+    out.push(`<circle cx="${n(C + q.x)}" cy="${n(C + q.y)}" r="${n(2.6 - i * 0.4)}" fill="${c}" fill-opacity="${n2(0.4 - i * 0.08)}"/>`);
+  }
+  const p = path(io(u));
+  out.push(packetDot(th, C + p.x, C + p.y, c, kind, op));
+  return out.join("");
+}
+function laneById(lanes, id) {
+  return lanes.find((l) => l.id === id);
+}
+function fxMarks(view, lanes, layoutAt, t, th, o) {
+  const fx = view.fx ?? [];
+  if (!fx.length || o.reduce) return { under: "", over: "", tug: /* @__PURE__ */ new Map(), landed: [] };
+  const under = [];
+  const over = [];
+  const landed = [];
+  const tug = /* @__PURE__ */ new Map();
+  const posAt = (id, time) => {
+    const i = lanes.findIndex((l) => l.id === id);
+    if (i < 0) return null;
+    const p = layoutAt(time)[i];
+    return { x: p.x, y: p.y };
+  };
+  const bumps = fx.filter((f3) => f3.kind === "bump");
+  const voidFor = (f3) => bumps.find((b) => b.at > f3.at && b.epoch > (f3.epoch ?? 0))?.at ?? null;
+  const flightDur = FX_DUR.packet;
+  for (const f3 of fx) {
+    const age = t - f3.at;
+    const lane = laneById(lanes, f3.lane);
+    const c = lane ? hueAt(th, lane, t) : th.accent;
+    if (["packet", "correct", "verdict", "progress", "verify"].includes(f3.kind) && age <= flightDur + 0.5) {
+      const from = f3.kind === "verdict" ? { x: 0, y: ORB * 0.5 } : posAt(f3.lane, f3.at);
+      if (from) {
+        const col = f3.kind === "verify" ? th.ok : f3.kind === "correct" ? th.warn : f3.kind === "verdict" ? th.ok : c;
+        over.push(flight(th, toSlate(from), f3.at, flightDur, t, col, f3.entry, voidFor(f3)));
+        const v = voidFor(f3);
+        if (v == null || v > f3.at + flightDur) landed.push({ at: f3.at + flightDur, c: col });
+      }
+    }
+    if (f3.kind === "verify" && age <= FX_DUR.verify) {
+      const p = posAt(f3.lane, t);
+      const q = posAt(f3.target, t);
+      if (p) {
+        const k = io(clamp01(age / 0.45));
+        const fade = 1 - prog(age, 0.9, 1.4);
+        over.push(arc(C + p.x, C + p.y, PLANET + 5, k, `stroke="${th.ok}" stroke-width="1.6" stroke-linecap="round" stroke-opacity="${n2(fade)}"`));
+        const ck = clamp01((age - 0.3) / 0.3);
+        if (ck > 0) over.push(`<path d="M${n(C + p.x - 3)} ${n(C + p.y)}l2.2 2.4l4 -4.6" fill="none" stroke="${th.bg}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${n(10 * ck)} 10" opacity="${n2(fade)}"/>`);
+        if (q) under.push(`<line x1="${n(C + p.x)}" y1="${n(C + p.y)}" x2="${n(C + q.x)}" y2="${n(C + q.y)}" stroke="${th.ok}" stroke-width="1" stroke-dasharray="1.5 3" stroke-opacity="${n2(0.7 * (1 - prog(age, 0.5, 1)) * prog(age, 0, 0.2))}"/>`);
+      }
+    }
+    if (f3.kind === "correct" && f3.target && f3.target !== f3.lane && age <= FX_DUR.correct) {
+      const q = posAt(f3.target, t);
+      if (q) {
+        const k = io(clamp01(age / 0.45));
+        const fade = 1 - prog(age, 0.7, 1.2);
+        const r = PLANET + 3;
+        over.push(
+          `<path d="M${n(C + q.x - r)} ${n(C + q.y - r)}L${n(C + q.x - r + 2 * r * k)} ${n(C + q.y - r + 2 * r * k)}" stroke="${th.warn}" stroke-width="1.8" stroke-linecap="round" opacity="${n2(fade)}"/>`,
+          `<circle cx="${n(C + q.x)}" cy="${n(C + q.y)}" r="${n(PLANET + 6 - 4 * k)}" fill="none" stroke="${th.warn}" stroke-width="1" stroke-opacity="${n2(0.8 * fade)}"/>`
+        );
+      }
+    }
+    if (f3.kind === "escalate" && age <= FX_DUR.escalate + 0.4) {
+      const p = posAt(f3.lane, f3.at);
+      const q = f3.target ? posAt(f3.target, Math.min(t, f3.at + 0.75)) : { x: 0, y: 0 };
+      if (p && q) {
+        over.push(flight(th, between(p, q), f3.at, 0.75, t, c, "meta", voidFor(f3)));
+        const fl = clamp01((age - 0.75) / 0.6);
+        if (fl > 0 && fl < 1) {
+          const qq = posAt(f3.target, t) ?? q;
+          over.push(`<circle cx="${n(C + qq.x)}" cy="${n(C + qq.y)}" r="${n(PLANET * (1.4 + 2.4 * eo(fl)))}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity="${n2(0.9 * (1 - fl))}"/>`);
+        }
+      }
+    }
+    if (f3.kind === "refused" && age <= FX_DUR.refused) {
+      const p = posAt(f3.lane, f3.at);
+      if (p) {
+        const path = toSlate(p);
+        let uHit = 1;
+        for (let i = 0; i <= 40; i++) {
+          const q = path(i / 40);
+          if (Math.hypot(q.x, q.y) >= EPOCH_R - 3) {
+            uHit = i / 40;
+            break;
+          }
+        }
+        const tHit = 0.55;
+        if (age < tHit) {
+          const u = uHit * io(age / tHit);
+          const q = path(u);
+          over.push(packetDot(th, C + q.x, C + q.y, c, "answer", 1));
+        } else {
+          const b = clamp01((age - tHit) / 0.6);
+          const hit = path(uHit);
+          const d = Math.hypot(hit.x, hit.y) || 1;
+          const q = { x: hit.x - hit.x / d * 22 * eo(b), y: hit.y - hit.y / d * 22 * eo(b) };
+          over.push(packetDot(th, C + q.x, C + q.y, mix(c, th.bad, clamp01(b * 2)), "answer", 1 - b));
+          const ang = Math.atan2(hit.y, hit.x);
+          const fl = 1 - clamp01((age - tHit) / 0.5);
+          const a0 = ang - 0.28;
+          const a1 = ang + 0.28;
+          over.push(`<path d="M${n(C + EPOCH_R * Math.cos(a0))} ${n(C + EPOCH_R * Math.sin(a0))}A${EPOCH_R} ${EPOCH_R} 0 0 1 ${n(C + EPOCH_R * Math.cos(a1))} ${n(C + EPOCH_R * Math.sin(a1))}" fill="none" stroke="${th.bad}" stroke-width="2.4" stroke-linecap="round" stroke-opacity="${n2(fl)}"/>`);
+        }
+      }
+    }
+    if (f3.kind === "bump" && age <= FX_DUR.bump) {
+      const k = io(clamp01(age / 0.65));
+      over.push(`<circle cx="${C}" cy="${C}" r="${n(lerp2(ORB * 0.5, EPOCH_R, k))}" fill="none" stroke="${th.warn}" stroke-width="${n(2.6 - 1.6 * k)}" stroke-opacity="${n2(0.9 * (1 - prog(age, 0.45, FX_DUR.bump)))}"/>`);
+    }
+    if (f3.kind === "rebind" && age <= FX_DUR.rebind) {
+      const p = posAt(f3.lane, t);
+      if (p) {
+        const k = clamp01(age / FX_DUR.rebind);
+        over.push(`<circle cx="${n(C + p.x)}" cy="${n(C + p.y)}" r="${n(PLANET * (1.3 + 1.8 * eo(k)))}" fill="none" stroke="${c}" stroke-width="1.4" stroke-dasharray="3 2" stroke-opacity="${n2(0.9 * (1 - k))}"/>`);
+      }
+    }
+    if (f3.kind === "think" && age <= 0.6 && lane && lane.since != null && Math.abs(f3.at - lane.since) < 0.6) {
+      const k = clamp01(age / 0.6);
+      under.push(`<circle cx="${C}" cy="${C}" r="${n(ORB * 0.5 + 6 * eo(k))}" fill="none" stroke="${c}" stroke-width="1.2" stroke-opacity="${n2(0.6 * (1 - k))}"/>`);
+    }
+    if (f3.kind === "retire" && age <= FX_DUR.retire + 0.4) {
+      const k = clamp01((age - 0.75) / 0.5);
+      if (k > 0 && k < 1) under.push(`<circle cx="${C}" cy="${C}" r="${n(ORB * 0.5 + 2 - 4 * eo(k))}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity="${n2(0.8 * (1 - k))}"/>`);
+    }
+  }
+  for (const f3 of fx.filter((x) => x.kind === "conflict" && x.target)) {
+    const endF = fx.find((x) => (x.kind === "council-verdict" || x.kind === "council-close" || x.kind === "bump") && x.at > f3.at);
+    const end = endF ? endF.at : f3.at + 4;
+    if (t > end + 0.45) continue;
+    const k = io(clamp01((t - f3.at) / 0.45)) * (1 - io(clamp01((t - end) / 0.45)));
+    if (k <= 3e-3) continue;
+    const p = posAt(f3.lane, t);
+    const q = posAt(f3.target, t);
+    if (!p || !q) continue;
+    const dx = q.x - p.x;
+    const dy = q.y - p.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const pull = 4.5 * k * (0.6 + 0.4 * Math.sin(t * 5));
+    tug.set(f3.lane, { x: dx / d * pull, y: dy / d * pull });
+    tug.set(f3.target, { x: -dx / d * pull, y: -dy / d * pull });
+    const pts = [];
+    for (let i = 0; i <= 16; i++) {
+      const u = i / 16;
+      const w = Math.sin(u * Math.PI * 6 + t * 9) * 2.6 * Math.sin(u * Math.PI);
+      pts.push(`${i ? "L" : "M"}${n(C + p.x + dx * u + -dy / d * w + dx / d * pull * (1 - 2 * u))} ${n(C + p.y + dy * u + dx / d * w + dy / d * pull * (1 - 2 * u))}`);
+    }
+    under.push(`<path d="${pts.join("")}" fill="none" stroke="${th.warn}" stroke-width="1.3" stroke-opacity="${n2(0.85 * k)}"/>`);
+  }
+  return { under: under.join(""), over: over.join(""), tug, landed };
+}
+function councilOpen(view, t, o) {
+  const fx = view.fx ?? [];
+  const starts = fx.filter((f3) => f3.kind === "council-start" && f3.at <= t);
+  const s = starts[starts.length - 1];
+  if (!s) return 0;
+  const close = fx.find((f3) => f3.kind === "council-close" && f3.at >= s.at && f3.at <= t);
+  return (o.reduce ? 1 : eo(clamp01((t - s.at) / 0.9))) * (close ? 1 - io(clamp01((t - close.at) / 0.6)) : 1);
+}
+function councilMarks(view, t, th, o) {
+  const fx = view.fx ?? [];
+  const starts = fx.filter((f3) => f3.kind === "council-start" && f3.at <= t);
+  const s = starts[starts.length - 1];
+  if (!s) return "";
+  const close = fx.find((f3) => f3.kind === "council-close" && f3.at >= s.at && f3.at <= t);
+  if (close && t > close.at + 0.6) return "";
+  const appear = (o.reduce ? 1 : eo(clamp01((t - s.at) / 0.9))) * (close ? 1 - io(clamp01((t - close.at) / 0.6)) : 1);
+  if (appear <= 3e-3) return "";
+  const seats = s.seats?.length ? s.seats : ["seat-1", "seat-2", "seat-3"];
+  const N = seats.length;
+  const R = ORBIT_R.council;
+  const spin = o.reduce ? 0 : (t - s.at) * 0.08;
+  const tint = roleTint(th, "council");
+  const pos = (i) => {
+    const a = -Math.PI / 2 + TAU * i / N + spin;
+    return { x: C + R * Math.cos(a), y: C + R * Math.sin(a) };
+  };
+  const out = [`<circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="${tint}" stroke-width="1.4" stroke-opacity="${n2(0.5 * appear)}"/>`];
+  const rounds = fx.filter((f3) => f3.kind === "council-round" && f3.at >= s.at && f3.at <= t);
+  const verdict = fx.find((f3) => f3.kind === "council-verdict" && f3.at >= s.at && f3.at <= t);
+  const lastRound = rounds[rounds.length - 1];
+  for (let i = 0; i < N; i++) {
+    const p = pos(i);
+    const prov = CATALOG[seats[i]]?.provider;
+    const c = prov && th.providers[prov] || tint;
+    const si = o.reduce ? 1 : springK(clamp01((t - s.at - 0.14 * i) / 0.7), th.motion.decay, th.motion.freq);
+    const chord = appear * (verdict ? 1 - clamp01((t - verdict.at) / 0.6) : 1);
+    out.push(`<line x1="${n(p.x)}" y1="${n(p.y)}" x2="${n(C + (p.x - C) * (ORB * 0.55) / R)}" y2="${n(C + (p.y - C) * (ORB * 0.55) / R)}" stroke="${c}" stroke-width="0.9" stroke-dasharray="1.5 3" stroke-opacity="${n2(0.55 * chord * clamp01(si))}"/>`);
+    let flash = 0;
+    if (lastRound && !o.reduce) {
+      const ph = (t - lastRound.at) / 0.9;
+      const mine = i / N;
+      if (ph >= 0 && ph <= 1.2) flash = Math.max(0, 1 - Math.abs(ph - mine) * 4);
+    }
+    out.push(
+      `<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${n((PLANET + 3.5 + 2.5 * flash) * Math.max(0, si))}" fill="${th.bg}" stroke="${c}" stroke-width="${n(1.4 + flash)}" opacity="${n2(appear)}"/>`,
+      `<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${n(3 * Math.max(0, si))}" fill="${c}" opacity="${n2(appear * (0.6 + 0.4 * flash))}"/>`
+    );
+    if (verdict && !o.reduce) {
+      const k = clamp01((t - verdict.at) / 0.55);
+      if (k < 1) out.push(packetDot(th, lerp2(p.x, C, io(k)), lerp2(p.y, C, io(k)), c, "answer", 1 - k * 0.4));
+    }
+  }
+  if (lastRound && !o.reduce) {
+    const ph = clamp01((t - lastRound.at) / 0.9);
+    if (ph < 1) {
+      const a = -Math.PI / 2 + spin + TAU * io(ph);
+      out.push(`<circle cx="${n(C + R * Math.cos(a))}" cy="${n(C + R * Math.sin(a))}" r="3" fill="${tint}" opacity="${n2(appear * (1 - ph * 0.5))}"/>`);
+    }
+  }
+  if (verdict && !o.reduce) {
+    const k = clamp01((t - verdict.at - 0.5) / 0.6);
+    if (k > 0 && k < 1) out.push(`<circle cx="${C}" cy="${C}" r="${n(ORB * 0.5 + 10 * eo(k))}" fill="none" stroke="${th.ok}" stroke-width="2" stroke-opacity="${n2(1 - k)}"/>`);
+  }
+  const label = verdict ? "VERDICT" : lastRound ? `ROUND ${lastRound.n} / ${lastRound.of ?? 3}` : "CONVENING";
+  out.push(`<text x="${C}" y="${n(C + R + 17)}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="9" letter-spacing="1.2" fill="${tint}" opacity="${n2(appear)}">COUNCIL \xB7 ${label}</text>`);
+  return `<g class="lk-council">${out.join("")}</g>`;
+}
+function frameMarks(view, t, th, o, landed) {
+  const out = [];
+  const fx = view.fx ?? [];
+  const bump = [...fx].reverse().find((f3) => f3.kind === "bump" && f3.at <= t);
+  const flash = bump && !o.reduce ? 1 - clamp01((t - bump.at) / 0.9) : 0;
+  out.push(`<circle class="lk-epoch-ring" cx="${C}" cy="${C}" r="${EPOCH_R}" fill="none" stroke="${mix(th.muted, th.warn, flash)}" stroke-width="${n(0.8 + 1.2 * flash)}" stroke-dasharray="1 3.5" stroke-opacity="${n2(0.4 + 0.5 * flash)}"/>`);
+  const epoch = Number(view.epoch ?? 0);
+  const lab = (e, op) => `<text x="${C}" y="${n(C - EPOCH_R - 4)}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="9" letter-spacing="1.4" fill="${th.muted}" opacity="${n2(op)}">EPOCH ${e}</text>`;
+  if (bump && !o.reduce && t - bump.at < th.motion.ease) {
+    const k = io((t - bump.at) / th.motion.ease);
+    out.push(lab(bump.from, 1 - k), lab(epoch, k));
+  } else out.push(lab(epoch, 1));
+  let glow2 = "";
+  for (const l of landed) {
+    const k = (t - l.at) / 0.45;
+    if (k >= 0 && k < 1) glow2 += `<rect x="${n(C - 26 - 5 * eo(k))}" y="${n(SLATE_Y - 9 - 3 * eo(k))}" width="${n(52 + 10 * eo(k))}" height="${n(18 + 6 * eo(k))}" rx="6" fill="none" stroke="${l.c}" stroke-width="1.5" stroke-opacity="${n2(1 - k)}"/>`;
+  }
+  out.push(
+    glow2,
+    `<rect x="${C - 26}" y="${SLATE_Y - 9}" width="52" height="18" rx="4" fill="${th.panel}" stroke="${th.border}" stroke-width="1"/>`,
+    `<text x="${C}" y="${SLATE_Y + 3}" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="8.5" letter-spacing="1.4" fill="${th.muted}">BOARD</text>`
+  );
+  return out.join("");
+}
+function renderLaneOrbit(view, t, o = {}) {
+  const th = theme(o.theme);
+  const lanes = view?.lanes ?? [];
+  const ot = o.orbitT ?? t;
+  const size = o.size ?? 240;
+  const m = th.motion;
+  const layout = orbitLayout(lanes, ot, o.reduce, t, m);
+  const memo = /* @__PURE__ */ new Map();
+  const layoutAt = (time) => {
+    if (!memo.has(time)) memo.set(time, orbitLayout(lanes, time === t ? ot : time, o.reduce, time, m));
+    return memo.get(time);
+  };
+  memo.set(t, layout);
+  const call = view?.call ?? {};
+  const state = call.state ?? "idle";
+  const fx = fxMarks(view ?? {}, lanes, layoutAt, t, th, o);
+  const seated = councilOpen(view ?? {}, t, o);
+  const planets = lanes.map((l, i) => {
+    const s = l.role === "council" && seated > 0 ? { ...layout[i], split: layout[i].split * (1 - seated) } : layout[i];
+    return planetMarks(l, s, lanes, ot, th, o, t, fx.tug.get(l.id));
+  }).join("");
+  const h = Math.round(size * VIEW_H / VIEW);
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${VIEW_H}" role="img" aria-label="voice ${esc(state)}, ${lanes.length} lane${lanes.length === 1 ? "" : "s"}">` + frameMarks(view ?? {}, t, th, o, fx.landed) + tracks(lanes, layout, th) + (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : "") + voiceOrbMarks(state, t, { cx: C, cy: C, size: ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at }) + councilMarks(view ?? {}, t, th, o) + fx.under + planets + fx.over + "</svg>";
 }
 
 // src/rail.js
 var BILL = { free: "FREE", subscription: "SUB", paid: "PAID" };
 var TYPE_CPS = 46;
+var WORDS_PER_S = 3.2;
+var RETIRE_S2 = 0.9;
 function typed(text, textAt, t, reduce) {
   if (!text) return "";
   if (reduce || textAt == null) return text;
   const k = Math.max(0, Math.floor((t - textAt) * TYPE_CPS));
   return text.slice(0, k);
+}
+function streamWords(text, at, t, reduce, wps = WORDS_PER_S) {
+  if (!text) return { html: "", done: true };
+  if (reduce || at == null) return { html: esc(text), done: true };
+  const words = text.split(/(\s+)/);
+  let i = 0;
+  const out = [];
+  let done = true;
+  for (const w of words) {
+    if (/^\s+$/.test(w)) {
+      out.push(w);
+      continue;
+    }
+    const k = clamp01((t - at - i / wps) / 0.25);
+    i++;
+    if (k <= 0) {
+      done = false;
+      break;
+    }
+    if (k < 1) done = false;
+    out.push(k < 1 ? `<span style="opacity:${n2(k)}">${esc(w)}</span>` : esc(w));
+  }
+  return { html: out.join("").replace(/\s+$/, ""), done };
 }
 function badges(lane) {
   const out = [];
@@ -1212,26 +2089,71 @@ function badges(lane) {
   return out;
 }
 function badgeHtml(b) {
-  const pips = b.pips ? `<span class="lk-pips" aria-hidden="true">${[0, 1, 2, 3].map((i) => `<i${i < b.pips ? ' class="on"' : ""}></i>`).join("")}</span>` : "";
-  return `<span class="lk-badge" data-badge="${b.kind}">${pips}${esc(b.text)}</span>`;
+  if (b.pips) return `<span class="lk-badge" data-badge="effort" title="effort: ${esc(b.text.toLowerCase())}"><span class="lk-pips" aria-label="effort ${esc(b.text.toLowerCase())}">${[0, 1, 2, 3].map((i) => `<i${i < b.pips ? ' class="on"' : ""}></i>`).join("")}</span></span>`;
+  return `<span class="lk-badge" data-badge="${b.kind}">${esc(b.text)}</span>`;
 }
-function laneRow(lane, t, o = {}) {
+var PILL_WORD = { superseded: "REPLACED", retrying: "RETRYING", timeout: "TIMED OUT", blocked: "BLOCKED", retired: "DONE" };
+var pillWord = (s) => PILL_WORD[s] ?? String(s ?? "idle").toUpperCase();
+function pillHtml(lane, t, th, o) {
+  const ease = th.motion?.ease ?? 0.44;
+  const k = o.reduce || lane.prevState == null || lane.stateAt == null ? 1 : io(clamp01((t - lane.stateAt) / ease));
+  const one = (s, op, cls) => `<span class="lk-pill${cls}" data-state="${esc(s)}" style="--lk-tone:${stateTone(th, s)}${op < 1 ? `;opacity:${n2(op)}` : ""}"><i></i>${esc(pillWord(s))}</span>`;
+  if (k >= 1) return `<span class="lk-pills">${one(lane.state, 1, "")}</span>`;
+  return `<span class="lk-pills">${one(lane.prevState, 1 - Math.min(1, 2 * k), " lk-pill-out")}${one(lane.state, Math.max(0, 2 * k - 1), "")}</span>`;
+}
+function modelHtml(lane, t, th, o) {
+  const ease = th.motion?.ease ?? 0.44;
+  const label = esc(lane.label ?? lane.id);
+  if (o.reduce || lane.modelAt == null || t - lane.modelAt >= ease || !lane.prevLabel) return `<span class="lk-model" title="${esc(lane.model ?? lane.label)}">${label}</span>`;
+  const k = clamp01((t - lane.modelAt) / ease);
+  const old = k < 0.5;
+  const s = old ? 1 - io(k * 2) : io(k * 2 - 1);
+  return `<span class="lk-model lk-flip" style="transform:scaleY(${n2(Math.max(0.02, s))})">${old ? esc(lane.prevLabel) : label}</span>`;
+}
+function noteHtml(lane, t, th, o, lanes) {
+  const roleOf = (id) => (lanes.find((l) => l.id === id)?.role ?? String(id ?? "")).toUpperCase();
+  const ease = th.motion?.ease ?? 0.44;
+  const fade = (at) => o.reduce || at == null ? 1 : io(clamp01((t - at) / ease));
+  if (lane.state === "blocked") return `<p class="lk-note" data-note="blocked" style="opacity:${n2(fade(lane.stateAt))}"><span class="lk-lock" aria-hidden="true"></span>${esc(lane.note ?? "Blocked by the privacy filter.")}</p>`;
+  if (lane.state === "timeout") return `<p class="lk-note" data-note="timeout" style="opacity:${n2(fade(lane.stateAt))}">No answer in time. Dropped from this turn.</p>`;
+  if (lane.state === "retrying") return `<p class="lk-note" data-note="retry" style="opacity:${n2(fade(lane.stateAt))}">${lane.prevLabel ? `Timed out on ${esc(lane.prevLabel)}. Retrying on ${esc(lane.label)}.` : "Retrying."}</p>`;
+  if (lane.kind === "meta" && lane.to) return `<p class="lk-note" data-note="escalated" style="opacity:${n2(fade(lane.textAt))}">Escalated to ${esc(roleOf(lane.to))}.</p>`;
+  if (lane.superseded) return `<p class="lk-note" data-note="replaced" style="opacity:${n2(fade(lane.superseded.at))}">Replaced by ${esc(roleOf(lane.superseded.by))}.</p>`;
+  return "";
+}
+function laneRow(lane, t, o = {}, lanes = []) {
   const th = theme(o.theme);
-  const c = lane.hue ?? roleTint(th, lane.role);
-  const tone = stateTone(th, lane.state);
-  const rk = o.reduce ? 1 : eo(laneSplit(lane, t));
+  const c = laneHue(th, lane);
+  const rc = roleTint(th, lane.role);
+  let rk = o.reduce ? 1 : eo(clamp01(laneSplit({ ...lane, retiredAt: null }, t, th.motion)));
+  let exit = 1;
+  if (lane.retiredAt != null) {
+    exit = o.reduce ? t >= lane.retiredAt ? 0 : 1 : 1 - io(clamp01((t - lane.retiredAt - 0.5) / RETIRE_S2));
+    if (exit <= 3e-3) return "";
+    rk = Math.min(rk, exit);
+  }
   if (rk <= 3e-3) return "";
-  const words = typed(lane.text, lane.textAt, t, o.reduce);
-  const typing = words.length < (lane.text ?? "").length;
-  const line = words ? `<p class="lk-words">\u201C${esc(words)}${typing ? "" : "\u201D"}${typing ? '<span class="lk-caret"></span>' : ""}</p>` : lane.state === "thinking" ? '<p class="lk-words lk-wait"><i></i><i></i><i></i></p>' : "";
-  const style = `--lk-c:${c};--lk-tone:${tone};opacity:${n2(rk)};transform:translateX(${n2((1 - rk) * 18)}px)`;
-  return `<li class="lk-row" data-lane="${esc(lane.id)}" data-role="${lane.role}" data-state="${esc(lane.state)}" style="${style}"><div class="lk-row-head"><span class="lk-swatch" aria-hidden="true"><i></i></span><span class="lk-role">${lane.role.toUpperCase()}</span><span class="lk-model" title="${esc(lane.model ?? lane.label)}">${esc(lane.label ?? lane.id)}</span><span class="lk-pill" data-state="${esc(lane.state)}"><i></i>${esc(lane.state.toUpperCase())}</span></div>` + (badges(lane).length ? `<div class="lk-badges">${badges(lane).map(badgeHtml).join("")}</div>` : "") + line + "</li>";
+  let words = "";
+  if (lane.superseded && !lane.text) {
+    words = `<p class="lk-words lk-struck">\u201C<s>${esc(lane.superseded.text)}</s>\u201D</p>`;
+  } else if (lane.text) {
+    const s = streamWords(lane.text, lane.textAt, t, o.reduce);
+    words = s.html ? `<p class="lk-words">\u201C${s.html}${s.done ? "\u201D" : '<span class="lk-caret"></span>'}</p>` : "";
+  } else if (lane.state === "thinking" || lane.state === "retrying") {
+    words = '<p class="lk-words lk-wait"><i></i><i></i><i></i></p>';
+  }
+  const prog2 = lane.progress != null ? `<div class="lk-progress" role="progressbar" aria-valuenow="${Math.round(lane.progress * 100)}"><i style="width:${(clamp01(lane.progress) * 100).toFixed(1)}%"></i></div>` : "";
+  const collapse = exit < 1 ? `;max-height:${(exit * 140).toFixed(1)}px;overflow:hidden` : "";
+  const style = `--lk-c:${c};--lk-rc:${rc};opacity:${n2(rk)};transform:translateX(${n2((1 - rk) * (exit < 1 ? -18 : 18))}px)${collapse}`;
+  return `<li class="lk-row" data-lane="${esc(lane.id)}" data-role="${lane.role}" data-state="${esc(lane.state)}" style="${style}"><div class="lk-row-head"><span class="lk-swatch" aria-hidden="true"><i></i></span><span class="lk-role">${lane.role.toUpperCase()}</span>` + modelHtml(lane, t, th, o) + (badges(lane).length ? `<span class="lk-badges">${badges(lane).map(badgeHtml).join("")}</span>` : "") + pillHtml(lane, t, th, o) + "</div>" + words + prog2 + noteHtml(lane, t, th, o, lanes) + "</li>";
 }
 function renderLaneRail(view, t, o = {}) {
   const lanes = view?.lanes ?? [];
-  const rows = lanes.map((l) => laneRow(l, t, o)).join("");
-  const live = lanes.filter((l) => l.state === "thinking").length;
-  return `<section class="lk-rail" aria-label="Helper lanes"><header class="lk-head"><span class="lk-micro">HELPER LANES</span><span class="lk-count">${lanes.length ? `${lanes.length} lanes${live ? ` \xB7 ${live} thinking` : ""}` : "no lanes yet"}</span><span class="lk-epoch" title="Blackboard epoch: bumps on every barge-in">epoch ${Number(view?.epoch ?? 0)}</span></header><ol class="lk-rows">${rows || '<li class="lk-empty">Helper lanes appear here when the voice hands work off.</li>'}</ol></section>`;
+  const rows = lanes.map((l) => laneRow(l, t, o, lanes)).join("");
+  const active = lanes.filter((l) => l.state !== "retired").length;
+  const live = lanes.filter((l) => l.state === "thinking" || l.state === "retrying").length;
+  const count = lanes.length ? `${active} lane${active === 1 ? "" : "s"}${live ? ` \xB7 ${live} thinking` : ""}` : "no lanes yet";
+  return `<section class="lk-rail" aria-label="Helper lanes"><header class="lk-head"><span class="lk-micro">HELPER LANES</span><span class="lk-count">${count}</span><span class="lk-epoch" title="Blackboard epoch: bumps on every barge-in">epoch ${Number(view?.epoch ?? 0)}</span></header><ol class="lk-rows">${rows || '<li class="lk-empty">Helper lanes appear here when the voice hands work off.</li>'}</ol></section>`;
 }
 
 // src/feed.js
@@ -1260,14 +2182,20 @@ function feedReduce(prev, read, at = 0) {
       supersedes: e.supersedes ?? null,
       supersededBy: e.superseded_by ?? null,
       verifiedBy: e.verified_by ?? null,
+      to: e.to ?? null,
+      progress: e.progress ?? null,
+      disputes: e.disputes ?? null,
+      seats: e.seats ?? null,
+      rounds: e.rounds ?? null,
       at: old?.at ?? at,
       statusAt: old && old.status !== status ? at : old?.statusAt ?? at,
+      prevStatus: old && old.status !== status ? old.status : old?.prevStatus ?? null,
       view: "current",
       viewAt: old?.view === "current" ? old.viewAt : at
     });
   }
   for (const [k, item] of byId) {
-    if (live.has(k) || item.view === "dropped") continue;
+    if (live.has(k) || item.view === "dropped" || item.view === "blocked") continue;
     const by = entries.find((e) => e.supersedes != null && String(e.supersedes) === k);
     if (item.view === "current") {
       if (by || item.supersededBy != null) {
@@ -1303,11 +2231,33 @@ function feedReduce(prev, read, at = 0) {
       });
     }
   }
+  for (const b of Array.isArray(src.blocked) ? src.blocked : []) {
+    const k = `blocked:${b.author}:${b.epoch ?? epoch}`;
+    if (!byId.has(k)) {
+      byId.set(k, {
+        key: k,
+        id: null,
+        author: String(b.author ?? ""),
+        text: String(b.reason ?? "Blocked by the privacy filter."),
+        kind: "blocked",
+        confidence: null,
+        epoch: Number(b.epoch ?? epoch),
+        status: "draft",
+        supersedes: null,
+        supersededBy: null,
+        verifiedBy: null,
+        at,
+        statusAt: at,
+        view: "blocked",
+        viewAt: at
+      });
+    }
+  }
   const bumps = epoch > prev.epoch ? [...prev.bumps, { epoch, at, reason: src.reason ?? "barge-in" }] : prev.bumps;
   const items = [...byId.values()].sort((a, b) => a.at - b.at || (a.id ?? 1e9) - (b.id ?? 1e9) || (a.key < b.key ? -1 : 1));
   return { epoch, items, bumps };
 }
-var feedFrom = (reads, t = Infinity) => reads.filter((r) => r.at <= t).reduce((f, r) => feedReduce(f, r.read, r.at), feedInit());
+var feedFrom = (reads, t = Infinity) => reads.filter((r) => r.at <= t).reduce((f3, r) => feedReduce(f3, r.read, r.at), feedInit());
 function chainOf(feed, item) {
   const out = [];
   let cur = item;
@@ -1319,40 +2269,132 @@ function chainOf(feed, item) {
   }
   return out;
 }
+function supersededOf(feed, laneId) {
+  const mine = (feed?.items ?? []).filter((i) => i.author === laneId && i.view === "superseded");
+  const last = mine[mine.length - 1];
+  if (!last) return null;
+  const by = feed.items.find((i) => i.id != null && i.id === last.supersededBy);
+  return { text: last.text, by: by?.author ?? null, at: last.viewAt };
+}
 
 // src/feedView.js
 var STATUS_WORD = { draft: "DRAFT", verified: "VERIFIED", corrected: "CORRECTED" };
+var LAND = FX_DUR.packet;
 function who(author, lanes) {
   const lane = lanes.find((l) => l.id === author);
-  return { name: lane?.label ?? author, role: lane?.role ?? inferRole(author, lane?.role) };
+  return { name: lane?.label ?? author, role: lane?.role ?? inferRole(author, lane?.role), lane: lane ?? { role: inferRole(author) } };
 }
-function entryHtml(item, feed, lanes, t, th, o) {
+var CHECK = (k) => `<svg class="lk-check" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 6.4l2.4 2.4l5.2-5.6" pathLength="1" stroke-dasharray="${n2(k)} 1"/></svg>`;
+function entryHtml(item, feed, lanes, t, th, o, extraOpacity = 1, collapse = 1) {
   const w = who(item.author, lanes);
-  const c = roleTint(th, w.role);
-  const fade = o.reduce ? 1 : clamp01((t - item.at) / 0.4);
+  const c = laneHue(th, w.lane);
+  const rc = roleTint(th, w.role);
+  const ease = th.motion?.ease ?? 0.44;
   const view = item.view;
+  const lands = view === "current" || view === "superseded";
+  const at = item.at + (lands ? LAND : 0);
+  const morphs = view === "current" && item.supersedes != null && feed.items.some((i) => i.key === String(item.supersedes));
+  const inK = o.reduce || morphs && t >= at ? 1 : io(clamp01((t - at) / ease));
+  if (inK <= 3e-3) return "";
   let tag = "";
+  const sinceStatus = t - (item.statusAt + LAND);
   if (view === "stale") tag = `<span class="lk-tag" data-tag="stale">CANCELLED \xB7 EPOCH ${item.epoch}</span>`;
-  else if (view === "dropped") tag = `<span class="lk-tag" data-tag="dropped">LATE \xB7 DROPPED (EPOCH ${item.epoch} &lt; ${item.refusedAt})</span>`;
-  else tag = `<span class="lk-status" data-status="${item.status}">${STATUS_WORD[item.status] ?? esc(item.status.toUpperCase())}${item.verifiedBy ? ` BY ${esc(who(item.verifiedBy, lanes).role.toUpperCase())}` : ""}</span>`;
-  const conf = item.confidence != null && view === "current" ? `<span class="lk-conf" title="confidence">${Math.round(item.confidence * 100)}%</span>` : "";
-  const flash = !o.reduce && item.statusAt > item.at && t - item.statusAt < 1.2 ? " lk-flash" : "";
-  const was = chainOf(feed, item).map((old) => `<p class="lk-was"><span class="lk-was-tag">${esc(who(old.author, lanes).role.toUpperCase())} ${STATUS_WORD[old.status] ?? ""} \xB7 SUPERSEDED</span><s>${esc(old.text)}</s></p>`).join("");
-  return `<li class="lk-entry${flash}" data-view="${view}" data-status="${item.status}" data-author="${esc(item.author)}" style="--lk-c:${c};opacity:${n2(fade * (view === "stale" || view === "dropped" ? 0.55 : 1))}"><div class="lk-entry-head"><i class="lk-dot"></i><span class="lk-role">${w.role.toUpperCase()}</span><span class="lk-author">${esc(w.name)}</span>${tag}${conf}</div><p class="lk-text">${esc(item.text)}</p>${was}</li>`;
+  else if (view === "dropped") tag = `<span class="lk-tag" data-tag="dropped">LATE \xB7 REFUSED (EPOCH ${item.epoch} &lt; ${item.refusedAt})</span>`;
+  else if (view === "blocked") tag = '<span class="lk-tag" data-tag="blocked"><span class="lk-lock" aria-hidden="true"></span>PRIVACY \xB7 NOT SENT</span>';
+  else if (item.kind === "meta") tag = `<span class="lk-tag" data-tag="meta">ESCALATED \u2192 ${esc(who(item.to, lanes).role.toUpperCase())}</span>`;
+  else if (item.kind === "verdict") tag = `<span class="lk-status" data-status="verdict">VERDICT${item.seats ? ` \xB7 ${item.seats} SEATS` : ""}${item.rounds ? ` \xB7 ${item.rounds} ROUNDS` : ""}</span>`;
+  else if (item.kind === "progress") tag = `<span class="lk-status" data-status="progress">${Math.round((item.progress ?? 0) * 100)}%</span>`;
+  else {
+    const shown = item.prevStatus && sinceStatus < 0 ? item.prevStatus : item.status;
+    const k = o.reduce || !item.prevStatus ? 1 : io(clamp01(sinceStatus / ease));
+    const check = shown === "verified" ? CHECK(o.reduce ? 1 : clamp01(sinceStatus / 0.4)) : "";
+    const word = (s) => `${STATUS_WORD[s] ?? esc(String(s).toUpperCase())}${s === "verified" && item.verifiedBy ? ` BY ${esc(who(item.verifiedBy, lanes).role.toUpperCase())}` : ""}`;
+    tag = `<span class="lk-status" data-status="${shown}"${k < 1 && shown === item.status ? ` style="opacity:${n2(k)}"` : ""}>${check}${word(shown)}</span>`;
+  }
+  const dis = item.disputes != null && view === "current" ? `<span class="lk-tag" data-tag="disputes">DISPUTES ${esc(who(feed.items.find((i) => i.id === item.disputes)?.author, lanes).role.toUpperCase())}</span>` : "";
+  const conf = item.confidence != null && view === "current" && item.kind !== "progress" ? `<span class="lk-conf" title="confidence">${Math.round(item.confidence * 100)}%</span>` : "";
+  const land = o.reduce ? 0 : 1 - clamp01((t - at) / 0.7);
+  const sweep = !o.reduce && item.status === "verified" && sinceStatus >= 0 && sinceStatus < 0.7 ? sinceStatus / 0.7 : -1;
+  const chain = chainOf(feed, item);
+  let was = "";
+  let body2 = `<p class="lk-text">${esc(item.text)}</p>`;
+  if (item.kind === "progress") {
+    const steps = [...chain, item];
+    const prevP = chain.length ? chain[chain.length - 1].progress ?? 0 : 0;
+    const pk = o.reduce ? 1 : io(clamp01((t - at) / ease));
+    const p = prevP + ((item.progress ?? 0) - prevP) * pk;
+    body2 = `<ol class="lk-steps">${steps.map((s, i) => `<li${i === steps.length - 1 ? ` class="lk-step-new" style="opacity:${n2(pk)}"` : ""}>${CHECK(1)}${esc(s.text)}</li>`).join("")}</ol><div class="lk-progress"><i style="width:${(p * 100).toFixed(1)}%"></i></div>`;
+  } else if (chain.length && view === "current") {
+    const k = o.reduce ? 1 : clamp01((t - at) / ease);
+    const strike = Math.round(io(clamp01(k * 1.6)) * 100);
+    const slide = io(clamp01((k - 0.3) / 0.7));
+    was = chain.map((old) => `<p class="lk-was" style="opacity:${n2(0.4 + 0.6 * slide)};transform:translateY(${n2((1 - slide) * -10)}px)"><span class="lk-was-tag">${esc(who(old.author, lanes).role.toUpperCase())} ${STATUS_WORD[old.status] ?? ""} \xB7 SUPERSEDED</span><s style="--lk-strike:${strike}%">${esc(old.text)}</s></p>`).join("");
+    body2 = `<p class="lk-text" style="opacity:${n2(o.reduce ? 1 : io(clamp01(k * 1.4)))}">${esc(item.text)}</p>`;
+  }
+  let op = inKOp(view, item, t, ease, o);
+  op *= extraOpacity;
+  let dx = 0;
+  if (view === "dropped" && !o.reduce) {
+    const k = clamp01((t - item.at) / 0.6);
+    dx = 7 * Math.sin(k * Math.PI * 5) * (1 - k);
+  }
+  const dy = (1 - inK) * -10;
+  const styles = [`--lk-c:${c}`, `--lk-rc:${rc}`, `opacity:${n2(op * inK)}`];
+  if (dx || dy) styles.push(`transform:translate(${n2(dx)}px,${n2(dy)}px)`);
+  if (land > 0) styles.push(`--lk-land:${n2(land)}`);
+  if (sweep >= 0) styles.push(`--lk-sweep:${(sweep * 140 - 20).toFixed(1)}%`);
+  if (collapse < 1) styles.push(`max-height:${(collapse * 160).toFixed(1)}px`, "overflow:hidden", `margin-top:${(collapse * 6).toFixed(1)}px`);
+  const cls = `lk-entry${land > 0 ? " lk-landing" : ""}${sweep >= 0 ? " lk-sweep" : ""}`;
+  return `<li class="${cls}" data-view="${view}" data-kind="${esc(item.kind)}" data-status="${item.status}" data-author="${esc(item.author)}" style="${styles.join(";")}"><div class="lk-entry-head"><i class="lk-dot"></i><span class="lk-role">${w.role.toUpperCase()}</span><span class="lk-author">${esc(w.name)}</span>${dis}${tag}${conf}</div>` + body2 + was + "</li>";
+}
+function inKOp(view, item, t, ease, o) {
+  if (view === "stale") {
+    const at = item.viewAt ?? item.staleAt ?? 0;
+    return 1 - 0.45 * (o.reduce ? 1 : io(clamp01((t - at) / ease)));
+  }
+  if (view === "dropped" || view === "blocked") return view === "dropped" ? 0.7 : 1;
+  return 1;
+}
+function sortAt(item, feed) {
+  const chain = chainOf(feed, item);
+  return chain.length ? chain[0].at : item.at;
 }
 function renderBlackboardFeed(feed, t, o = {}) {
   const th = theme(o.theme);
   const lanes = o.lanes ?? [];
-  const shown = (feed?.items ?? []).filter((i) => i.view !== "superseded" && i.view !== "evicted");
+  const ease = th.motion?.ease ?? 0.44;
+  const pending = (i) => {
+    if (i.view !== "superseded" || o.reduce) return false;
+    const by = feed.items.find((x) => x.id != null && x.id === i.supersededBy);
+    return by && t < by.at + LAND;
+  };
+  const shown = (feed?.items ?? []).filter((i) => (i.view !== "superseded" || pending(i)) && i.view !== "evicted").map((i) => pending(i) ? { ...i, view: "current" } : i);
   const rows = [];
-  for (const item of shown) rows.push({ at: item.at, html: entryHtml(item, feed, lanes, t, th, o) });
-  for (const b of feed?.bumps ?? []) {
-    rows.push({ at: b.at, bump: true, html: `<li class="lk-bump" style="opacity:${n2(o.reduce ? 1 : clamp01((t - b.at) / 0.4))}"><span>${esc(b.reason ?? "barge-in").toUpperCase()} \xB7 EPOCH ${b.epoch}</span></li>` });
+  for (const item of shown) {
+    const lands = item.view === "current";
+    const visibleAt = item.at + (lands ? LAND : 0);
+    if (!o.reduce && t < visibleAt) continue;
+    rows.push({ at: sortAt(item, feed), key: item.key, appear: visibleAt, item });
   }
+  for (const b of feed?.bumps ?? []) rows.push({ at: b.at, bump: b, appear: b.at, key: `bump:${b.epoch}` });
   rows.sort((a, b) => a.at - b.at || (a.bump ? 1 : 0) - (b.bump ? 1 : 0));
   const max = o.max ?? 8;
   const tail = rows.slice(-max);
-  return `<section class="lk-feed" aria-label="Blackboard"><header class="lk-head"><span class="lk-micro">BLACKBOARD</span><span class="lk-count">${shown.filter((i) => i.view === "current").length} current</span></header><ol class="lk-entries">${tail.map((r) => r.html).join("") || '<li class="lk-empty">Nothing on the board yet.</li>'}</ol></section>`;
+  const gone = rows.length > max ? rows[rows.length - max - 1] : null;
+  const newest = Math.max(...tail.map((r) => r.appear), -Infinity);
+  const html = [];
+  if (gone && !o.reduce && t - newest < ease) {
+    const k = 1 - io(clamp01((t - newest) / ease));
+    html.push(gone.bump ? "" : entryHtml(gone.item, feed, lanes, t, th, o, k, k));
+  }
+  for (const r of tail) {
+    if (r.bump) {
+      const k = o.reduce ? 1 : eo(clamp01((t - r.bump.at) / ease));
+      html.push(`<li class="lk-bump" style="opacity:${n2(k)};--lk-grow:${n2(k)}"><span>${esc(r.bump.reason ?? "barge-in").toUpperCase()} \xB7 EPOCH ${r.bump.epoch}</span></li>`);
+    } else html.push(entryHtml(r.item, feed, lanes, t, th, o));
+  }
+  const current = shown.filter((i) => i.view === "current" && (o.reduce || t >= i.at + LAND)).length;
+  return `<section class="lk-feed" aria-label="Blackboard"><header class="lk-head"><span class="lk-micro">BLACKBOARD</span><span class="lk-count">${current} current</span></header><ol class="lk-entries">${html.join("") || '<li class="lk-empty">Nothing on the board yet.</li>'}</ol></section>`;
 }
 
 // src/panel.js
@@ -1362,19 +2404,30 @@ var CALL_WORD = {
   speaking: "Speaking",
   thinking: "Thinking",
   working: "Working",
+  dispatching: "Handing off",
   searching: "Searching",
+  escalating: "Escalating",
   answered: "Answering",
   verified: "Verified",
+  council: "Council in session",
   corrected: "Corrected",
+  conflict: "Lanes disagree",
   "barge-in": "Interrupted",
   error: "Error"
 };
+var SPEECH_CPS = 15;
 function renderCallLine(view, t, o = {}) {
+  const th = theme(o.theme);
   const call = view?.call ?? {};
   const state = call.state ?? "idle";
-  const said = call.said ? typed(call.said, call.saidAt, t, o.reduce) : "";
-  const heard = call.heard ?? "";
-  return `<div class="lk-call" data-state="${esc(state)}"><span class="lk-call-state"><i></i>${esc(CALL_WORD[state] ?? state)}</span>` + (heard ? `<p class="lk-heard"><span class="lk-micro">YOU</span>${esc(heard)}</p>` : "") + (said ? `<p class="lk-said"><span class="lk-micro">VOICE</span>${esc(said)}</p>` : "") + "</div>";
+  const ease = th.motion?.ease ?? 0.44;
+  const k = o.reduce || call.prev == null || call.at == null ? 1 : io(clamp01((t - call.at) / ease));
+  const word = (s) => esc(CALL_WORD[s] ?? s);
+  const stateHtml = k < 1 ? `<span class="lk-call-state lk-xfade"><span class="lk-cs" data-state="${esc(call.prev)}" style="opacity:${n2(1 - Math.min(1, 2 * k))}"><i></i>${word(call.prev)}</span><span class="lk-cs" data-state="${esc(state)}" style="opacity:${n2(Math.max(0, 2 * k - 1))}"><i></i>${word(state)}</span></span>` : `<span class="lk-call-state"><span class="lk-cs" data-state="${esc(state)}"><i></i>${word(state)}</span></span>`;
+  const heardWps = (call.cps ?? SPEECH_CPS) / 5.5;
+  const heard = call.heard ? streamWords(call.heard, call.heardAt, t, o.reduce, heardWps).html : "";
+  const said = call.said ? streamWords(call.said, call.saidAt, t, o.reduce, SPEECH_CPS / 5.5).html : "";
+  return `<div class="lk-call" data-state="${esc(state)}">${stateHtml}` + (heard ? `<p class="lk-heard"><span class="lk-micro">YOU</span>${heard}</p>` : "") + (said ? `<p class="lk-said"><span class="lk-micro">VOICE</span>${said}</p>` : "") + "</div>";
 }
 function panelParts(view, t, o = {}) {
   const th = theme(o.theme);
@@ -1388,52 +2441,306 @@ function panelParts(view, t, o = {}) {
 }
 function renderLanesPanel(view, t, o = {}) {
   const p = panelParts(view, t, o);
-  return `<div class="lk-root lk-panel" data-lk-theme="${theme(o.theme).name}"><div class="lk-stage"><div class="lk-orbit-host">${p.orbit}</div><div class="lk-call-host">${p.call}</div></div><div class="lk-rail-host">${p.rail}</div><div class="lk-feed-host">${p.feed}</div></div>`;
+  return `<div class="lk-root lk-panel" data-lk-theme="${theme(o.theme).name}"><div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host">${p.orbit}</div><div class="lk-call-host">${p.call}</div></div><div class="lk-rail-host">${p.rail}</div><div class="lk-feed-host">${p.feed}</div></div></div>`;
+}
+
+// src/board.js
+var StaleEpoch = class extends Error {
+};
+function createBlackboard({ now = () => 0, limit = 8 } = {}) {
+  let epoch = 0;
+  let reason = null;
+  let seq = 0;
+  const entries = /* @__PURE__ */ new Map();
+  let lanes = {};
+  const models = {};
+  const blocked = [];
+  const dropped = [];
+  let council = null;
+  function write({ author, text, epoch: at, confidence = null, status = "draft", kind = "answer", supersedes = null, ...extra }) {
+    if (!["draft", "verified", "corrected"].includes(status)) throw new Error(`unknown status: ${status}`);
+    const body2 = String(text ?? "").trim();
+    if (!body2) throw new Error("entry text must be non-empty");
+    if (at < epoch) {
+      dropped.push({ author, text: body2, epoch: at });
+      throw new StaleEpoch(`epoch ${at} was cancelled (now ${epoch})`);
+    }
+    if (supersedes != null) {
+      const old = entries.get(supersedes);
+      if (!old || old.superseded_by != null) throw new Error("no current entry to supersede");
+    }
+    const id = ++seq;
+    const t = now();
+    const more = {};
+    for (const k of ["to", "progress", "disputes", "seats", "rounds"]) if (extra[k] != null) more[k] = extra[k];
+    entries.set(id, { id, epoch: at, author, kind, text: body2, confidence: confidence == null ? null : Math.max(0, Math.min(1, confidence)), status, supersedes, superseded_by: null, created: t, updated: t, ...more });
+    if (supersedes != null) Object.assign(entries.get(supersedes), { superseded_by: id, updated: t });
+    return id;
+  }
+  return {
+    get epoch() {
+      return epoch;
+    },
+    bump(why = "barge-in") {
+      epoch += 1;
+      reason = why;
+      lanes = {};
+      if (council && council.status !== "closed") council = { ...council, status: "closed" };
+      return epoch;
+    },
+    write,
+    /** write() that records a refused late write instead of throwing (Talk's note_result does this). */
+    tryWrite(args) {
+      try {
+        return write(args);
+      } catch (e) {
+        if (e instanceof StaleEpoch) return null;
+        throw e;
+      }
+    },
+    verify(id, { author }) {
+      const e = entries.get(id);
+      if (!e || e.status !== "draft" || e.superseded_by != null || e.epoch < epoch) return false;
+      Object.assign(e, { status: "verified", verified_by: author, updated: now() });
+      return true;
+    },
+    correct(id, { author, text, confidence = null, kind, ...extra }) {
+      const old = entries.get(id);
+      if (!old || old.superseded_by != null) throw new Error("no current entry to correct");
+      return write({ author, text, epoch: old.epoch, confidence, status: "corrected", kind: kind ?? old.kind, supersedes: id, ...extra });
+    },
+    setLane(author, state, { epoch: at }) {
+      if (at < epoch) return false;
+      lanes = { ...lanes, [author]: state };
+      return true;
+    },
+    /** Swap a lane's model (a retry on another provider). */
+    rebind(author, model) {
+      models[author] = model;
+    },
+    /** The privacy filter refused to send this lane the question. */
+    block(author, reason2, { epoch: at }) {
+      if (at < epoch) return false;
+      blocked.push({ author, reason: reason2, epoch: at });
+      lanes = { ...lanes, [author]: "blocked" };
+      return true;
+    },
+    /** Convene / advance / close a council. */
+    convene({ id = "c1", topic, seats, rounds = 3 }) {
+      council = { id, topic, seats, round: 0, rounds, status: "convening" };
+    },
+    round(n3) {
+      if (council) council = { ...council, round: n3, status: "debating" };
+    },
+    verdict() {
+      if (council) council = { ...council, status: "verdict" };
+    },
+    closeCouncil() {
+      if (council) council = { ...council, status: "closed" };
+    },
+    /** Talk's read() shape, plus the optional extensions lanes-kit understands. */
+    read() {
+      const current = [...entries.values()].filter((e) => e.epoch === epoch && e.superseded_by == null).map((e) => ({ ...e }));
+      const out = { epoch, entries: current.slice(-limit), lanes: { ...lanes }, ...reason ? { reason } : {}, dropped: dropped.map((d) => ({ ...d })) };
+      if (Object.keys(models).length) out.models = { ...models };
+      const bl = blocked.filter((b) => b.epoch === epoch);
+      if (bl.length) out.blocked = bl.map((b) => ({ ...b }));
+      if (council) out.council = { ...council, seats: council.seats ? [...council.seats] : [] };
+      return out;
+    },
+    history(id) {
+      const chain = [];
+      let cur = id;
+      while (cur != null && entries.has(cur)) {
+        chain.push({ ...entries.get(cur) });
+        cur = entries.get(cur).supersedes;
+      }
+      return chain.reverse();
+    }
+  };
+}
+
+// src/script.js
+var cache2 = /* @__PURE__ */ new WeakMap();
+function norm(read, cfg) {
+  let m = cache2.get(read);
+  if (!m) cache2.set(read, m = /* @__PURE__ */ new Map());
+  if (!m.has(cfg)) m.set(cfg, normalize(read, cfg));
+  return m.get(cfg);
+}
+var HOLD2 = /* @__PURE__ */ new Set(["timeout", "failed"]);
+function deriveLanes(rs, cfg, t, feed) {
+  if (!rs.length) return [];
+  const norms = rs.map((r) => norm(r.read, cfg));
+  const last = norms[norms.length - 1];
+  const epoch = last.epoch;
+  return last.lanes.filter((l) => l.since == null || l.since <= t).map((l) => {
+    let firstSeen = null;
+    let textAt = null;
+    let state = null;
+    let stateAt = null;
+    let prevState = null;
+    let label = null;
+    let provider = null;
+    let modelAt = null;
+    let prevLabel = null;
+    let prevProvider = null;
+    let retiredAt = null;
+    let holdFrom = null;
+    const hold = [];
+    for (let i = 0; i < rs.length; i++) {
+      const x = norms[i].lanes.find((y) => y.id === l.id);
+      if (!x) continue;
+      const at = rs[i].at;
+      if (firstSeen == null) firstSeen = at;
+      if (x.text === l.text && l.text) {
+        if (textAt == null) textAt = at;
+      } else textAt = null;
+      if (x.state !== state) {
+        if (state != null) {
+          prevState = state;
+          stateAt = at;
+        }
+        if (HOLD2.has(x.state) && holdFrom == null) holdFrom = at;
+        if (!HOLD2.has(x.state) && holdFrom != null) {
+          hold.push([holdFrom, at]);
+          holdFrom = null;
+        }
+        if (x.state === "retired" && retiredAt == null) retiredAt = at;
+        state = x.state;
+      }
+      if (x.label !== label) {
+        if (label != null) {
+          prevLabel = label;
+          prevProvider = provider;
+          modelAt = at;
+        }
+        label = x.label;
+        provider = x.provider;
+      }
+    }
+    if (holdFrom != null) hold.push([holdFrom, null]);
+    const since = l.since ?? firstSeen ?? 0;
+    const out = { ...l, since, textAt, pulseAt: textAt, stateAt: stateAt ?? since, prevState, modelAt, prevLabel, prevProvider, hold, retiredAt };
+    if (!l.text && feed) {
+      const sup = supersededOf(feed, l.id);
+      const supItem = sup && feed.items.find((i) => i.author === l.id && i.view === "superseded" && i.text === sup.text);
+      if (sup && supItem && supItem.epoch === epoch) {
+        out.superseded = sup;
+        if (!["thinking", "failed", "timeout", "retrying", "blocked", "retired"].includes(l.state)) {
+          out.prevState = out.state;
+          out.state = "superseded";
+          out.stateAt = sup.at;
+        }
+      }
+    }
+    return out;
+  });
+}
+function callAt(track, t) {
+  let call = { state: "idle", at: 0, prev: null };
+  for (const [at, state, extra = {}] of track ?? []) {
+    if (t < at) break;
+    call = { ...call, ...extra, prev: call.state === state ? call.prev : call.state, at: call.state === state ? call.at : at, state };
+  }
+  return call;
+}
+function buildView(reads, cfg, t, extra = {}) {
+  let k = reads.length;
+  while (k > 0 && reads[k - 1].at > t) k--;
+  const rs = reads.slice(0, k);
+  const last = rs.length ? rs[rs.length - 1].read : { epoch: 0, entries: [], lanes: {} };
+  const feed = feedFrom(rs, t);
+  const fx = (extra.fx ?? fxFrom(rs)).filter((f3) => f3.at <= t);
+  return {
+    call: extra.call ?? { state: "idle", at: 0 },
+    lanes: deriveLanes(rs, cfg, t, feed),
+    epoch: Number(last.epoch ?? 0),
+    feed,
+    fx,
+    council: last.council ?? null
+  };
+}
+function createScenario(spec) {
+  const cfg = spec.lanes;
+  const ops = [...spec.ops].map((o, i) => [o[0], o[1], i]).sort((a, b) => a[0] - b[0] || a[2] - b[2]);
+  let clock = 0;
+  const board = createBlackboard({ now: () => clock, limit: spec.limit ?? 8 });
+  const ids = {};
+  const reads = [{ at: 0, read: board.read() }];
+  for (const [at, op] of ops) {
+    clock = at;
+    op(board, ids);
+    reads.push({ at, read: board.read() });
+  }
+  const fx = fxFrom(reads);
+  const captions = spec.captions ?? [];
+  return {
+    id: spec.id,
+    title: spec.title,
+    blurb: spec.blurb ?? "",
+    duration: spec.duration,
+    theme: spec.theme ?? "talk",
+    zoom: spec.zoom ?? null,
+    lanes: cfg,
+    moments: spec.moments ?? {},
+    captions,
+    reads,
+    fx,
+    viewAt(t) {
+      const call = callAt(spec.call, t);
+      return buildView(reads, cfg, t, { call, fx });
+    },
+    /** The beat caption at t, with the previous one for a crossfade: {text, at, prev}. */
+    captionAt(t) {
+      let cur = { text: "", at: 0, prev: "" };
+      for (const [at, text] of captions) if (t >= at) cur = { text, at, prev: cur.text };
+      return cur;
+    }
+  };
 }
 
 // src/mount.js
+var KEEP = 400;
 function createLanesStore({ config = [], clock = () => 0 } = {}) {
   let cfg = config;
-  let feed = feedInit();
-  let call = { state: "idle" };
+  let call = { state: "idle", at: 0, prev: null };
   let explicit = false;
-  const seen = /* @__PURE__ */ new Map();
-  let view = { call, lanes: [], epoch: 0, feed };
-  function derive(norm) {
+  let reads = [];
+  let fx = [];
+  let view = { call, lanes: [], epoch: 0, feed: { epoch: 0, items: [], bumps: [] }, fx: [] };
+  function derive() {
     const now = clock();
-    const lanes = norm.lanes.map((l) => {
-      let s = seen.get(l.id);
-      if (!s) {
-        s = { since: l.since ?? now, text: null, textAt: null, pulseAt: null };
-        seen.set(l.id, s);
-      }
-      if (l.text && l.text !== s.text) {
-        s.text = l.text;
-        s.textAt = now;
-        s.pulseAt = now;
-      }
-      return { ...l, since: s.since, textAt: s.textAt, pulseAt: s.pulseAt };
-    });
-    const autoState = lanes.some((l) => l.state === "thinking") ? "thinking" : "idle";
-    return { call: explicit ? call : { ...call, state: autoState }, lanes, epoch: norm.epoch, feed };
+    const v = buildView(reads, cfg, now, { call, fx });
+    const autoState = v.lanes.some((l) => l.state === "thinking") ? "thinking" : "idle";
+    if (!explicit && call.state !== autoState) call = { ...call, prev: call.state, at: now, state: autoState };
+    v.call = call;
+    return v;
   }
-  let last = { epoch: 0, entries: [], lanes: {} };
   return {
     /** Feed one Blackboard.read() JSON (or z0live lane status). `config` optionally replaces the lane list. */
     update(json, nextConfig) {
       if (nextConfig) cfg = nextConfig;
-      last = json ?? last;
-      if (!isLaneStatus(last)) feed = feedReduce(feed, last, clock());
-      view = derive(normalize(last, cfg));
+      if (json) {
+        const at = clock();
+        const prev = reads.length ? reads[reads.length - 1].read : null;
+        fx.push(...fxFromReads(prev, json, at));
+        reads.push({ at, read: json });
+        if (reads.length > KEEP) reads = reads.slice(-KEEP);
+        if (fx.length > KEEP) fx = fx.slice(-KEEP);
+      }
+      view = derive();
       return view;
     },
-    /** Set the voice's state (idle / listening / thinking / answered / verified / corrected / barge-in). */
+    /** Set the voice's state (idle / listening / thinking / answered / verified / corrected / barge-in / council ...). */
     setCall(state, extra = {}) {
       explicit = state != null;
       const now = clock();
-      call = { ...call, ...extra, state: state ?? "idle" };
+      const next = state ?? "idle";
+      call = { ...call, ...extra, ...next !== call.state ? { prev: call.state, at: now } : {}, state: next };
       if (extra.said !== void 0) call.saidAt = extra.saidAt ?? now;
-      view = derive(normalize(last, cfg));
+      if (extra.heard !== void 0) call.heardAt = extra.heardAt ?? now;
+      view = derive();
       return view;
     },
     get view() {
@@ -1516,32 +2823,32 @@ function createLoop(draw, { fps = 30, reduce = "auto", now = () => performance.n
     destroy() {
       stop();
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVis);
-      cleanups.forEach((f) => f());
+      cleanups.forEach((f3) => f3());
     }
   };
 }
-var setHtml = (el, html, cache2, k) => {
-  if (cache2[k] === html) return;
-  cache2[k] = html;
+var setHtml = (el, html, cache3, k) => {
+  if (cache3[k] === html) return;
+  cache3[k] = html;
   el.innerHTML = html;
 };
 function mountLanesPanel(el, opts = {}) {
   const th = theme(opts.theme);
   el.classList.add("lk-root", "lk-panel");
   el.dataset.lkTheme = th.name;
-  el.innerHTML = '<div class="lk-stage"><div class="lk-orbit-host"></div><div class="lk-call-host"></div></div><div class="lk-rail-host"></div><div class="lk-feed-host"></div>';
+  el.innerHTML = '<div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host"></div><div class="lk-call-host"></div></div><div class="lk-rail-host"></div><div class="lk-feed-host"></div></div>';
   const host = (k) => el.querySelector(`.lk-${k}-host`);
-  const cache2 = {};
+  const cache3 = {};
   let fixed = null;
   let loop;
   const store = createLanesStore({ config: opts.config, clock: () => loop.clock() });
   loop = createLoop((t, orbitT, reduce) => {
     const view = fixed ?? store.view;
-    const parts = panelParts(view, t, { theme: th, size: opts.size, reduce, orbitT, paused: loop.paused(), max: opts.max });
+    const parts = panelParts(view, t, { theme: th, size: opts.size, reduce, orbitT, paused: loop.paused(), max: opts.max, orb: opts.orb });
     host("orbit").innerHTML = parts.orbit;
-    setHtml(host("call"), parts.call, cache2, "call");
-    setHtml(host("rail"), parts.rail, cache2, "rail");
-    setHtml(host("feed"), parts.feed, cache2, "feed");
+    setHtml(host("call"), parts.call, cache3, "call");
+    setHtml(host("rail"), parts.rail, cache3, "rail");
+    setHtml(host("feed"), parts.feed, cache3, "feed");
   }, { fps: opts.fps, reduce: opts.reduce });
   loop.hover(host("orbit"));
   loop.start();
@@ -1572,15 +2879,25 @@ function mountLanesPanel(el, opts = {}) {
   };
 }
 function mountVoiceOrb(el, opts = {}) {
-  let state = opts.state ?? "idle";
+  const th = theme(opts.theme);
+  const adapter = orbAdapter(opts.orb, th);
   el.classList.add("lk-root");
-  el.dataset.lkTheme = theme(opts.theme).name;
-  const loop = createLoop((t, _o, reduce) => {
-    el.innerHTML = renderVoiceOrb(state, t, { theme: opts.theme, size: opts.size, reduce });
+  el.dataset.lkTheme = th.name;
+  if (typeof adapter.mount === "function") return adapter.mount(el, { ...opts, theme: th });
+  let state = opts.state ?? "idle";
+  let prev = null;
+  let since = null;
+  let loop;
+  loop = createLoop((t, _o, reduce) => {
+    el.innerHTML = renderVoiceOrb(state, t, { theme: th, size: opts.size, reduce, orb: opts.orb, prev, since });
   }, opts);
   loop.start();
   return { setState(s) {
-    state = s;
+    if (s !== state) {
+      prev = state;
+      since = loop.clock();
+      state = s;
+    }
     loop.kick();
   }, seek: (t) => loop.seek(t), destroy() {
     loop.destroy();
@@ -1611,10 +2928,10 @@ function mountLaneOrbit(el, opts = {}) {
 function mountLaneRail(el, opts = {}) {
   let loop;
   const store = createLanesStore({ config: opts.config, clock: () => loop.clock() });
-  const cache2 = {};
+  const cache3 = {};
   el.classList.add("lk-root");
   el.dataset.lkTheme = theme(opts.theme).name;
-  loop = createLoop((t, _o, reduce) => setHtml(el, renderLaneRail(store.view, t, { theme: opts.theme, reduce }), cache2, "r"), { ...opts, fps: opts.fps ?? 20 });
+  loop = createLoop((t, _o, reduce) => setHtml(el, renderLaneRail(store.view, t, { theme: opts.theme, reduce }), cache3, "r"), { ...opts, fps: opts.fps ?? 20 });
   loop.start();
   return { update(json, config) {
     store.update(json, config);
@@ -1627,10 +2944,10 @@ function mountLaneRail(el, opts = {}) {
 function mountBlackboardFeed(el, opts = {}) {
   let loop;
   const store = createLanesStore({ config: opts.config, clock: () => loop.clock() });
-  const cache2 = {};
+  const cache3 = {};
   el.classList.add("lk-root");
   el.dataset.lkTheme = theme(opts.theme).name;
-  loop = createLoop((t, _o, reduce) => setHtml(el, renderBlackboardFeed(store.view.feed, t, { theme: opts.theme, reduce, lanes: store.view.lanes, max: opts.max }), cache2, "f"), { ...opts, fps: opts.fps ?? 20 });
+  loop = createLoop((t, _o, reduce) => setHtml(el, renderBlackboardFeed(store.view.feed, t, { theme: opts.theme, reduce, lanes: store.view.lanes, max: opts.max }), cache3, "f"), { ...opts, fps: opts.fps ?? 20 });
   loop.start();
   return { update(json, config) {
     store.update(json, config);
@@ -1640,129 +2957,75 @@ function mountBlackboardFeed(el, opts = {}) {
     el.innerHTML = "";
   } };
 }
-
-// src/board.js
-var StaleEpoch = class extends Error {
-};
-function createBlackboard({ now = () => 0, limit = 8 } = {}) {
-  let epoch = 0;
-  let reason = null;
-  let seq = 0;
-  const entries = /* @__PURE__ */ new Map();
-  let lanes = {};
-  const dropped = [];
-  function write({ author, text, epoch: at, confidence = null, status = "draft", kind = "answer", supersedes = null }) {
-    if (!["draft", "verified", "corrected"].includes(status)) throw new Error(`unknown status: ${status}`);
-    const body = String(text ?? "").trim();
-    if (!body) throw new Error("entry text must be non-empty");
-    if (at < epoch) {
-      dropped.push({ author, text: body, epoch: at });
-      throw new StaleEpoch(`epoch ${at} was cancelled (now ${epoch})`);
-    }
-    if (supersedes != null) {
-      const old = entries.get(supersedes);
-      if (!old || old.superseded_by != null) throw new Error("no current entry to supersede");
-    }
-    const id = ++seq;
-    const t = now();
-    entries.set(id, { id, epoch: at, author, kind, text: body, confidence: confidence == null ? null : Math.max(0, Math.min(1, confidence)), status, supersedes, superseded_by: null, created: t, updated: t });
-    if (supersedes != null) Object.assign(entries.get(supersedes), { superseded_by: id, updated: t });
-    return id;
-  }
-  return {
-    get epoch() {
-      return epoch;
-    },
-    bump(why = "barge-in") {
-      epoch += 1;
-      reason = why;
-      lanes = {};
-      return epoch;
-    },
-    write,
-    /** write() that records a refused late write instead of throwing (Talk's note_result does this). */
-    tryWrite(args) {
-      try {
-        return write(args);
-      } catch (e) {
-        if (e instanceof StaleEpoch) return null;
-        throw e;
-      }
-    },
-    verify(id, { author }) {
-      const e = entries.get(id);
-      if (!e || e.status !== "draft" || e.superseded_by != null || e.epoch < epoch) return false;
-      Object.assign(e, { status: "verified", verified_by: author, updated: now() });
-      return true;
-    },
-    correct(id, { author, text, confidence = null }) {
-      const old = entries.get(id);
-      if (!old || old.superseded_by != null) throw new Error("no current entry to correct");
-      return write({ author, text, epoch: old.epoch, confidence, status: "corrected", kind: old.kind, supersedes: id });
-    },
-    setLane(author, state, { epoch: at }) {
-      if (at < epoch) return false;
-      lanes = { ...lanes, [author]: state };
-      return true;
-    },
-    /** Talk's read() shape, plus the optional `dropped` extension lanes-kit understands. */
-    read() {
-      const current = [...entries.values()].filter((e) => e.epoch === epoch && e.superseded_by == null).map((e) => ({ ...e }));
-      return { epoch, entries: current.slice(-limit), lanes: { ...lanes }, ...reason ? { reason } : {}, dropped: dropped.map((d) => ({ ...d })) };
-    },
-    history(id) {
-      const chain = [];
-      let cur = id;
-      while (cur != null && entries.has(cur)) {
-        chain.push({ ...entries.get(cur) });
-        cur = entries.get(cur).supersedes;
-      }
-      return chain.reverse();
-    }
-  };
-}
 export {
+  CALL_WORD,
   CATALOG,
   EFFORT_PIPS,
+  EPOCH_R,
+  FX_DUR,
+  ICE_INPUT,
+  LAND,
   LANE_STATES,
   LOOP,
+  ORB,
   ORBIT_R,
   ORB_MODE,
   ORB_STATES,
   PERIOD,
+  PLANET,
   ROLES,
+  SLATE_Y,
+  SPEECH_CPS,
   SPLIT_S,
+  STILL_STATES,
   StaleEpoch,
   THEMES,
+  THEME_NAMES,
   TYPE_CPS,
   VIEW,
+  VIEW_H,
+  WORDS_PER_S,
   angularSpeed,
   badges,
+  buildView,
+  callAt,
   chainOf,
   createBlackboard,
   createLanesStore,
   createLoop,
+  createScenario,
+  deriveLanes,
   eo,
   feedFrom,
   feedInit,
   feedReduce,
+  fxFrom,
+  fxFromReads,
+  iceOrbAdapter,
+  iceOrbSvg,
   inferRole,
   io,
   isLaneStatus,
+  laneHue,
   lanePeriod,
   laneRow,
   laneSplit,
+  lerp2 as lerp,
+  liveFx,
   mountBlackboardFeed,
   mountLaneOrbit,
   mountLaneRail,
   mountLanesPanel,
   mountVoiceOrb,
   normalize,
+  orbAdapter,
+  orbAdapters,
   orbMode,
   orbitLayout,
   orbitRadius,
   panelParts,
   prog,
+  registerOrbAdapter,
   renderBlackboardFeed,
   renderCallLine,
   renderLaneOrbit,
@@ -1771,8 +3034,12 @@ export {
   renderVoiceOrb,
   roleTint,
   spring,
+  springK,
   stateTone,
+  streamWords,
+  supersededOf,
   theme,
+  thinkingOrbsAdapter,
   trailPoint,
   typed,
   voiceOrbMarks,

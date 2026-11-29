@@ -20,6 +20,7 @@
     "dist",
     "src",
     "README.md",
+    "STATES.md",
     "LICENSE"
   ],
   "sideEffects": [

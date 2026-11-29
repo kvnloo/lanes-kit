@@ -61,9 +61,14 @@ test('feed over successive reads: draft -> verified -> corrected -> stale -> dro
   assert.equal(f.items.find(i => i.text === 'late').refusedAt, 1)
   const html = renderBlackboardFeed(f, 10)
   assert.match(html, /CANCELLED · EPOCH 0/)
-  assert.match(html, /LATE · DROPPED \(EPOCH 0 &lt; 1\)/)
+  assert.match(html, /LATE · REFUSED \(EPOCH 0 &lt; 1\)/)
   assert.match(html, /BARGE-IN · EPOCH 1/)
-  assert.match(html, /<s>draft A<\/s>/)
+  // Before the bump, the correction shows the superseded draft struck beneath it (strike fully drawn).
+  const before = renderBlackboardFeed(feedFrom(reads, 4), 10)
+  assert.match(before, /<s style="--lk-strike:100%">draft A<\/s>/)
+  // Mid-morph the strike is still drawing.
+  const mid = renderBlackboardFeed(feedFrom(reads, 4), 4 + 0.75 + 0.1)
+  assert.match(mid, /--lk-strike:(\d|[1-8]\d)%/)
 })
 
 test('feed folding is seekable: feedFrom(reads, t) equals folding only reads up to t', () => {

@@ -1,16 +1,18 @@
 // Thin DOM mounting. Each mount runs one rAF loop (capped at `fps`), pauses while the tab is hidden,
 // respects prefers-reduced-motion (one still frame per change, no loop), and pauses the orbit while the
-// pointer is over it. Data comes in through update(blackboardJson); the store stamps the times a lane
-// spun up, a lane's words changed and an entry appeared, on the mount's own clock, then the pure
-// renderers draw from (view, t).
-import { feedInit, feedReduce } from './feed.js'
-import { isLaneStatus, normalize } from './model.js'
-import { renderVoiceOrb } from './orb.js'
+// pointer is over it. Data comes in through update(blackboardJson); the store keeps the reads it was
+// given, stamped on the mount's own clock, and builds the same view a scripted scenario does
+// (script.buildView): spin-up, state-change, rebind and retire times, the feed history and the events.
+import { fxFromReads } from './fx.js'
+import { orbAdapter, renderVoiceOrb } from './orb.js'
 import { renderLaneOrbit } from './orbit.js'
 import { panelParts } from './panel.js'
 import { renderLaneRail } from './rail.js'
 import { renderBlackboardFeed } from './feedView.js'
+import { buildView } from './script.js'
 import { theme } from './themes.js'
+
+const KEEP = 400 // reads kept for history
 
 /**
  * A store that folds successive reads into a renderable view, stamping event times on `clock()`.
@@ -18,48 +20,46 @@ import { theme } from './themes.js'
  */
 export function createLanesStore({ config = [], clock = () => 0 } = {}) {
   let cfg = config
-  let feed = feedInit()
-  let call = { state: 'idle' }
+  let call = { state: 'idle', at: 0, prev: null }
   let explicit = false
-  const seen = new Map() // lane id -> {since, text, textAt, pulseAt}
-  let view = { call, lanes: [], epoch: 0, feed }
+  let reads = []
+  let fx = []
+  let view = { call, lanes: [], epoch: 0, feed: { epoch: 0, items: [], bumps: [] }, fx: [] }
 
-  function derive(norm) {
+  function derive() {
     const now = clock()
-    const lanes = norm.lanes.map(l => {
-      let s = seen.get(l.id)
-      if (!s) {
-        s = { since: l.since ?? now, text: null, textAt: null, pulseAt: null }
-        seen.set(l.id, s)
-      }
-      if (l.text && l.text !== s.text) {
-        s.text = l.text
-        s.textAt = now
-        s.pulseAt = now
-      }
-      return { ...l, since: s.since, textAt: s.textAt, pulseAt: s.pulseAt }
-    })
-    const autoState = lanes.some(l => l.state === 'thinking') ? 'thinking' : 'idle'
-    return { call: explicit ? call : { ...call, state: autoState }, lanes, epoch: norm.epoch, feed }
+    // Lanes a host did not configure spin up when first seen: stamp `since` from the first read.
+    const v = buildView(reads, cfg, now, { call, fx })
+    const autoState = v.lanes.some(l => l.state === 'thinking') ? 'thinking' : 'idle'
+    if (!explicit && call.state !== autoState) call = { ...call, prev: call.state, at: now, state: autoState }
+    v.call = call
+    return v
   }
 
-  let last = { epoch: 0, entries: [], lanes: {} }
   return {
     /** Feed one Blackboard.read() JSON (or z0live lane status). `config` optionally replaces the lane list. */
     update(json, nextConfig) {
       if (nextConfig) cfg = nextConfig
-      last = json ?? last
-      if (!isLaneStatus(last)) feed = feedReduce(feed, last, clock())
-      view = derive(normalize(last, cfg))
+      if (json) {
+        const at = clock()
+        const prev = reads.length ? reads[reads.length - 1].read : null
+        fx.push(...fxFromReads(prev, json, at))
+        reads.push({ at, read: json })
+        if (reads.length > KEEP) reads = reads.slice(-KEEP)
+        if (fx.length > KEEP) fx = fx.slice(-KEEP)
+      }
+      view = derive()
       return view
     },
-    /** Set the voice's state (idle / listening / thinking / answered / verified / corrected / barge-in). */
+    /** Set the voice's state (idle / listening / thinking / answered / verified / corrected / barge-in / council ...). */
     setCall(state, extra = {}) {
       explicit = state != null
       const now = clock()
-      call = { ...call, ...extra, state: state ?? 'idle' }
+      const next = state ?? 'idle'
+      call = { ...call, ...extra, ...(next !== call.state ? { prev: call.state, at: now } : {}), state: next }
       if (extra.said !== undefined) call.saidAt = extra.saidAt ?? now
-      view = derive(normalize(last, cfg))
+      if (extra.heard !== undefined) call.heardAt = extra.heardAt ?? now
+      view = derive()
       return view
     },
     get view() { return view }
@@ -142,7 +142,7 @@ export function mountLanesPanel(el, opts = {}) {
   const th = theme(opts.theme)
   el.classList.add('lk-root', 'lk-panel')
   el.dataset.lkTheme = th.name
-  el.innerHTML = '<div class="lk-stage"><div class="lk-orbit-host"></div><div class="lk-call-host"></div></div><div class="lk-rail-host"></div><div class="lk-feed-host"></div>'
+  el.innerHTML = '<div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host"></div><div class="lk-call-host"></div></div><div class="lk-rail-host"></div><div class="lk-feed-host"></div></div>'
   const host = k => el.querySelector(`.lk-${k}-host`)
   const cache = {}
   let fixed = null // a view supplied by render() (demo / film), else the store's
@@ -150,7 +150,7 @@ export function mountLanesPanel(el, opts = {}) {
   const store = createLanesStore({ config: opts.config, clock: () => loop.clock() })
   loop = createLoop((t, orbitT, reduce) => {
     const view = fixed ?? store.view
-    const parts = panelParts(view, t, { theme: th, size: opts.size, reduce, orbitT, paused: loop.paused(), max: opts.max })
+    const parts = panelParts(view, t, { theme: th, size: opts.size, reduce, orbitT, paused: loop.paused(), max: opts.max, orb: opts.orb })
     host('orbit').innerHTML = parts.orbit
     setHtml(host('call'), parts.call, cache, 'call')
     setHtml(host('rail'), parts.rail, cache, 'rail')
@@ -171,12 +171,19 @@ export function mountLanesPanel(el, opts = {}) {
 
 /** Mount just the VoiceOrb. */
 export function mountVoiceOrb(el, opts = {}) {
-  let state = opts.state ?? 'idle'
+  const th = theme(opts.theme)
+  const adapter = orbAdapter(opts.orb, th)
   el.classList.add('lk-root')
-  el.dataset.lkTheme = theme(opts.theme).name
-  const loop = createLoop((t, _o, reduce) => { el.innerHTML = renderVoiceOrb(state, t, { theme: opts.theme, size: opts.size, reduce }) }, opts)
+  el.dataset.lkTheme = th.name
+  // A library that draws itself (canvas / WebGL) mounts natively; the layer only forwards state.
+  if (typeof adapter.mount === 'function') return adapter.mount(el, { ...opts, theme: th })
+  let state = opts.state ?? 'idle'
+  let prev = null
+  let since = null
+  let loop
+  loop = createLoop((t, _o, reduce) => { el.innerHTML = renderVoiceOrb(state, t, { theme: th, size: opts.size, reduce, orb: opts.orb, prev, since }) }, opts)
   loop.start()
-  return { setState(s) { state = s; loop.kick() }, seek: t => loop.seek(t), destroy() { loop.destroy(); el.innerHTML = '' } }
+  return { setState(s) { if (s !== state) { prev = state; since = loop.clock(); state = s } loop.kick() }, seek: t => loop.seek(t), destroy() { loop.destroy(); el.innerHTML = '' } }
 }
 
 /** Mount just the LaneOrbit; update() takes Blackboard.read() JSON. */
