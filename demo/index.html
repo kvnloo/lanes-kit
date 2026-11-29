@@ -57,12 +57,16 @@
     // ?film keeps the original 46 s film script; otherwise ?scenario= picks a workflow (default ci-triage).
     let sc
     if (q.has('film')) { const m = await import('./film-timeline.js'); sc = { id: 'film', title: 'Film', blurb: 'The demo film\'s slower 46 s call.', duration: m.DURATION, viewAt: m.viewAt, theme: 'talk' } }
+    else if (q.get('scenario') === 'context-board') sc = (await import('./context-board.js')).contextBoard
     else sc = SCENARIOS[q.get('scenario')] ?? SCENARIOS['ci-triage']
+    // Board v2 (the context board) is the default for scenarios that carry one; ?board=v1 shows the classic feed.
+    const boardName = q.get('board') ?? (sc.timeline ? 'v2' : 'v1')
     const themeName = THEMES[q.get('theme')] ? q.get('theme') : (q.has('theme') ? 'talk' : sc.theme ?? 'talk')
     document.getElementById('world').dataset.world = themeName
     if (q.has('capture')) document.body.classList.add('capture')
     const sel = document.getElementById('scenario')
     for (const s of Object.values(SCENARIOS)) sel.add(new Option(`${s.title} · ${s.duration} s`, s.id, false, s.id === sc.id))
+    sel.add(new Option('Context board (v2) · 43 s', 'context-board', false, sc.id === 'context-board'))
     const tsel = document.getElementById('theme')
     for (const n of THEME_NAMES) tsel.add(new Option(`${THEMES[n].label} theme`, n, false, n === themeName))
     const go = (k, v) => { const u = new URL(location); u.searchParams.set(k, v); u.searchParams.delete('t'); u.searchParams.delete('film'); location = u }
@@ -70,7 +74,8 @@
     tsel.onchange = () => go('theme', tsel.value)
     document.getElementById('blurb').textContent = sc.blurb
     const el = document.getElementById('panel')
-    const panel = mountLanesPanel(el, { theme: themeName, size: 300, reduce: q.has('reduce'), orb: q.get('orb') ?? undefined, layout: q.get('layout') ?? 'auto' })
+    // Board v2 on desktop: a bigger orb (the hero), with the board under it. ?dev=1 opens the voice panel.
+    const panel = mountLanesPanel(el, { theme: themeName, size: boardName === 'v2' ? 380 : 300, reduce: q.has('reduce'), orb: q.get('orb') ?? undefined, layout: q.get('layout') ?? 'auto', board: boardName, dev: q.get('dev') === '1' })
     // ?ui=8:history,11:close,12:lane=large-1,14.5:close scripts the phone sheet on the scenario clock,
     // so phone clips stay frame-exact (taps still work when no script is given).
     const uiScript = (q.get('ui') ?? '').split(',').filter(Boolean).map(s => { const [at, act] = s.split(':'); return { at: Number(at), act } }).sort((a, b) => a.at - b.at)
@@ -112,7 +117,7 @@
     function play(on) { playing = on; playBtn.textContent = on ? 'Pause' : 'Play'; last = 0; if (on) requestAnimationFrame(frame) }
     playBtn.onclick = () => play(!playing)
     scrub.oninput = () => { play(false); seek(Number(scrub.value)) }
-    window.__lanesKit = { seek, play, viewAt: sc.viewAt, duration: sc.duration, panel, scenario: sc.id, theme: themeName }
+    window.__lanesKit = { seek, play, viewAt: sc.viewAt, duration: sc.duration, panel, scenario: sc.id, theme: themeName, board: boardName, moments: sc.moments ?? {} }
     seek(t)
     if (q.has('play')) play(true)
   </script>

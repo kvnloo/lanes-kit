@@ -26,3 +26,9 @@
 .lk-root[data-lk-theme='dash'] .lk-said { font-size: 17px; }
 .lk-root[data-lk-theme='dash'] .lk-head { border-bottom-color: rgba(240, 220, 174, 0.22); }
 .lk-root[data-lk-theme='dash'] .lk-micro { color: var(--lk-gold); opacity: 0.85; }
+/* dash: context board (board v2) cards share the glass sheen; claims use the serif at reading size */
+.lk-root[data-lk-theme='dash'] .lk-cb-card:not([data-kind='open']) { background-image: linear-gradient(180deg, rgba(255, 244, 216, 0.055), rgba(255, 244, 216, 0) 46%); border-color: rgba(240, 220, 174, 0.14); border-top-color: rgba(255, 240, 205, 0.3); }
+.lk-root[data-lk-theme='dash'] .lk-cb-claim { font-size: 18px; font-weight: 600; letter-spacing: 0.005em; }
+.lk-root[data-lk-theme='dash'] .lk-cb[data-lk-cb='wide'] .lk-cb-claim { font-size: 20px; }
+.lk-root[data-lk-theme='dash'] .lk-cb-card[data-kind='needs'] { background-color: rgba(230, 205, 150, 0.1); border-color: rgba(240, 220, 174, 0.5); }
+.lk-root[data-lk-theme='dash'] .lk-cb-act.lk-cb-primary { color: #1a160d; background: color-mix(in srgb, var(--lk-gold) 78%, transparent); border-color: #fff1cf; }

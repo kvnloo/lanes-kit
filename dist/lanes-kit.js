@@ -1742,10 +1742,10 @@ function planetMarks(lane, s, lanes2, t, th, o, st, tug) {
   const x = C + s.x + (tug?.x ?? 0);
   const y = C + s.y + (tug?.y ?? 0);
   if (s.parked) {
-    const r2 = PLANET;
+    const r4 = PLANET;
     out.push(
-      `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r2)}" fill="none" stroke="${th.bad}" stroke-width="1.3"/>`,
-      `<line x1="${n(x - r2 * 0.6)}" y1="${n(y - r2 * 0.6)}" x2="${n(x + r2 * 0.6)}" y2="${n(y + r2 * 0.6)}" stroke="${th.bad}" stroke-width="1.3"/>`
+      `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r4)}" fill="none" stroke="${th.bad}" stroke-width="1.3"/>`,
+      `<line x1="${n(x - r4 * 0.6)}" y1="${n(y - r4 * 0.6)}" x2="${n(x + r4 * 0.6)}" y2="${n(y + r4 * 0.6)}" stroke="${th.bad}" stroke-width="1.3"/>`
     );
     return `<g class="lk-planet" data-lane="${esc(lane.id)}" data-state="failed" opacity="${n2(a)}">${title}${out.join("")}</g>`;
   }
@@ -2107,12 +2107,12 @@ function renderLaneOrbit(view, t, o = {}) {
   const size = o.size ?? 240;
   const m = th.motion;
   const layout = orbitLayout(lanes2, ot, o.reduce, t, m);
-  const memo = /* @__PURE__ */ new Map();
+  const memo2 = /* @__PURE__ */ new Map();
   const layoutAt = (time) => {
-    if (!memo.has(time)) memo.set(time, orbitLayout(lanes2, time === t ? ot : time, o.reduce, time, m));
-    return memo.get(time);
+    if (!memo2.has(time)) memo2.set(time, orbitLayout(lanes2, time === t ? ot : time, o.reduce, time, m));
+    return memo2.get(time);
   };
-  memo.set(t, layout);
+  memo2.set(t, layout);
   const call = view?.call ?? {};
   const state = call.state ?? "idle";
   const fx = fxMarks(view ?? {}, lanes2, layoutAt, t, th, o);
@@ -2197,7 +2197,11 @@ function noteHtml(lane, t, th, o, lanes2) {
   if (lane.state === "timeout") return `<p class="lk-note" data-note="timeout" style="opacity:${n2(fade(lane.stateAt))}">No answer in time. Dropped from this turn.</p>`;
   if (lane.state === "retrying") return `<p class="lk-note" data-note="retry" style="opacity:${n2(fade(lane.stateAt))}">${lane.prevLabel ? `Timed out on ${esc(lane.prevLabel)}. Retrying on ${esc(lane.label)}.` : "Retrying."}</p>`;
   if (lane.kind === "meta" && lane.to) return `<p class="lk-note" data-note="escalated" style="opacity:${n2(fade(lane.textAt))}">Escalated to ${esc(roleOf(lane.to))}.</p>`;
-  if (lane.superseded) return `<p class="lk-note" data-note="replaced" style="opacity:${n2(fade(lane.superseded.at))}">Replaced by ${esc(roleOf(lane.superseded.by))}.</p>`;
+  if (lane.superseded) {
+    const old = o.topicAt != null && lane.superseded.at < o.topicAt;
+    const op = old ? 1 - fade(o.topicAt) : fade(lane.superseded.at);
+    if (!old || op > 3e-3) return `<p class="lk-note" data-note="replaced" style="opacity:${n2(op)}">Replaced by ${esc(roleOf(lane.superseded.by))}.</p>`;
+  }
   return "";
 }
 function laneRow(lane, t, o = {}, lanes2 = []) {
@@ -2213,7 +2217,8 @@ function laneRow(lane, t, o = {}, lanes2 = []) {
   }
   if (rk <= 3e-3) return "";
   let words = "";
-  if (lane.superseded && !lane.text) {
+  if (o.noQuotes) {
+  } else if (lane.superseded && !lane.text) {
     words = `<p class="lk-words lk-struck">\u201C<s>${esc(lane.superseded.text)}</s>\u201D</p>`;
   } else if (lane.text) {
     const s = streamWords(lane.text, lane.textAt, t, o.reduce);
@@ -2476,6 +2481,580 @@ function renderBlackboardFeed(feed, t, o = {}) {
   return `<section class="lk-feed" aria-label="Blackboard"><header class="lk-head"><span class="lk-micro">BLACKBOARD</span><span class="lk-count">${current} current</span></header><ol class="lk-entries">${html.join("") || '<li class="lk-empty">Nothing on the board yet.</li>'}</ol></section>`;
 }
 
+// src/context.js
+var CONTEXT_CAP = 5;
+var CONTEXT_KINDS = Object.freeze(["needs", "conclusion", "open", "changed"]);
+var LEAD_ORDER = Object.freeze(["large", "agent", "council", "small", "fast"]);
+var LANE_WEIGHT = 0.7;
+var VERIFIED_FLOOR = 0.85;
+var r2 = (x) => Math.round(x * 100) / 100;
+var clone = (s) => typeof structuredClone === "function" ? structuredClone(s) : JSON.parse(JSON.stringify(s));
+function contextInit(opts = {}) {
+  return {
+    cap: Math.max(3, Math.min(5, opts.cap ?? CONTEXT_CAP)),
+    fadeAfter: opts.fadeAfter ?? 180,
+    epoch: 0,
+    at: 0,
+    topic: null,
+    topics: [],
+    question: null,
+    questions: [],
+    cards: [],
+    voided: [],
+    interrupts: [],
+    reads: [],
+    ended: null,
+    kept: null
+  };
+}
+function combineConfidence(list, verified = false) {
+  let miss = 1;
+  for (const c of list) miss *= 1 - LANE_WEIGHT * Math.max(0, Math.min(1, c ?? 0));
+  const p = 1 - miss;
+  return r2(Math.min(0.99, verified ? Math.max(VERIFIED_FLOOR, p) : p));
+}
+function cardKind(c) {
+  if (c.needs) return c.needs.resolved != null ? "resolved" : "needs";
+  if (c.claim == null) return "open";
+  if (c.changedAt != null && (c.heardAt == null || c.heardAt < c.changedAt)) return "changed";
+  return "conclusion";
+}
+var isHeard = (c) => c.heardVersion != null && c.heardVersion === c.version;
+function editSlot(card, at, state) {
+  const refuted = new Set(card.evidence.filter((e) => e.corrects != null).map((e) => e.corrects));
+  const groups = /* @__PURE__ */ new Map();
+  for (const e of card.evidence) {
+    if (card.floor != null && e.at < card.floor) continue;
+    if (!groups.has(e.claim)) groups.set(e.claim, { claim: e.claim, text: e.text, detail: e.detail ?? null, lanes: /* @__PURE__ */ new Map(), verified: false, at: e.at, say: null });
+    const g = groups.get(e.claim);
+    const prev = g.lanes.get(e.lane);
+    if (!prev || e.verified && !prev.verified || (e.confidence ?? 0) > (prev.confidence ?? 0)) g.lanes.set(e.lane, { lane: e.lane, role: e.role, label: e.label ?? null, at: prev?.at ?? e.at, confidence: e.confidence ?? 0, verified: Boolean(e.verified) });
+    if (e.verified) g.verified = true;
+    if (e.say) g.say = e.say;
+    g.at = Math.max(g.at, e.at);
+  }
+  const promotable = [...groups.values()].filter((g) => !refuted.has(g.claim) && (g.verified || g.lanes.size >= 2));
+  for (const g of promotable) g.confidence = combineConfidence([...g.lanes.values()].map((l) => l.confidence), g.verified);
+  promotable.sort((a, b) => Number(b.verified) - Number(a.verified) || b.confidence - a.confidence || b.at - a.at);
+  const win2 = promotable[0];
+  if (!win2) {
+    if (card.claim != null && refuted.has(card.claim)) {
+      card.history.push({ claim: card.claim, text: card.text, detail: card.detail, confidence: card.confidence, support: card.support, until: at, heard: isHeard(card) });
+      Object.assign(card, { claim: null, text: null, detail: null, confidence: null, support: [], verified: false, version: card.version + 1, revisedAt: at });
+    }
+    return card;
+  }
+  const support = [...win2.lanes.values()].sort((a, b) => a.at - b.at);
+  if (card.claim == null) {
+    const lost = card.history[card.history.length - 1];
+    const regained = lost?.heard && lost.until === card.revisedAt;
+    Object.assign(card, { claim: win2.claim, text: win2.text, detail: win2.detail, confidence: win2.confidence, support, verified: win2.verified, promotedAt: at, version: card.version + 1 });
+    if (regained) {
+      card.changedAt = at;
+      state.interrupts.push({ card: card.id, at, from: lost.text, to: win2.text, say: win2.say ?? `Correction: ${win2.text}` });
+    }
+  } else if (win2.claim !== card.claim) {
+    const heardOld = isHeard(card);
+    card.history.push({ claim: card.claim, text: card.text, detail: card.detail, confidence: card.confidence, support: card.support, until: at });
+    const from = card.text;
+    Object.assign(card, { claim: win2.claim, text: win2.text, detail: win2.detail, confidence: win2.confidence, support, verified: win2.verified, version: card.version + 1 });
+    if (heardOld) {
+      card.changedAt = at;
+      state.interrupts.push({ card: card.id, at, from, to: win2.text, say: win2.say ?? `Correction: ${win2.text}` });
+    } else {
+      card.revisedAt = at;
+    }
+  } else {
+    Object.assign(card, { text: win2.text, detail: win2.detail, confidence: win2.confidence, support, verified: win2.verified });
+  }
+  return card;
+}
+function newCard(state, id, at, extra) {
+  return {
+    id,
+    topic: state.topic,
+    q: state.question,
+    question: null,
+    label: null,
+    claim: null,
+    text: null,
+    detail: null,
+    confidence: null,
+    support: [],
+    verified: false,
+    evidence: [],
+    history: [],
+    working: [],
+    needs: null,
+    version: 0,
+    createdAt: at,
+    promotedAt: null,
+    changedAt: null,
+    revisedAt: null,
+    speakingAt: null,
+    heardAt: null,
+    heardVersion: null,
+    shelvedAt: null,
+    endedAt: null,
+    floor: null,
+    ...extra
+  };
+}
+function contextReduce(prev, ev) {
+  if (!ev || typeof ev !== "object") return prev;
+  const s = clone(prev);
+  const at = Number(ev.at ?? s.at ?? 0);
+  s.at = Math.max(s.at, at);
+  const card = (id) => s.cards.find((c) => c.id === id);
+  const stale = (e) => e.epoch != null && e.epoch < s.epoch;
+  switch (ev.type) {
+    case "topic": {
+      if (ev.id === s.topic) break;
+      for (const c of s.cards) if (c.topic === s.topic && c.shelvedAt == null && !(c.needs && c.needs.resolved == null)) c.shelvedAt = at;
+      s.topic = ev.id;
+      s.topics.push({ id: ev.id, title: ev.title ?? ev.id, at });
+      break;
+    }
+    case "ask":
+      s.question = ev.id;
+      s.questions.push({ id: ev.id, text: ev.text ?? "", at });
+      break;
+    case "slot":
+      if (!card(ev.id)) s.cards.push(newCard(s, ev.id, at, { question: ev.question ?? ev.label ?? ev.id, label: ev.label ?? ev.question ?? ev.id, tag: ev.tag ?? ev.label ?? ev.id, q: ev.q ?? s.question }));
+      break;
+    case "work": {
+      if (stale(ev)) {
+        s.voided.push({ ...ev, at, why: "stale epoch" });
+        break;
+      }
+      const c = card(ev.slot);
+      if (!c) break;
+      for (const o of s.cards) o.working = o.working.filter((w) => w.lane !== ev.lane);
+      c.working.push({ lane: ev.lane, role: ev.role ?? "small", label: ev.label ?? null, at, epoch: ev.epoch ?? s.epoch });
+      break;
+    }
+    case "evidence": {
+      if (stale(ev)) {
+        s.voided.push({ ...ev, at, why: "stale epoch" });
+        break;
+      }
+      const c = card(ev.slot);
+      if (!c || c.shelvedAt != null || s.ended != null) break;
+      c.working = c.working.filter((w) => w.lane !== ev.lane);
+      if (ev.corrects != null && ev.corrects === c.claim && isHeard(c)) c.floor = at;
+      c.evidence.push({ lane: ev.lane, role: ev.role ?? "small", label: ev.label ?? null, claim: ev.claim ?? ev.text, text: ev.text ?? ev.claim, detail: ev.detail ?? null, confidence: ev.confidence ?? 0, verified: Boolean(ev.verified), corrects: ev.corrects ?? null, say: ev.say ?? null, at, epoch: ev.epoch ?? s.epoch });
+      editSlot(c, at, s);
+      break;
+    }
+    case "decision":
+      if (!card(ev.id)) s.cards.push(newCard(s, ev.id, at, { question: ev.text, label: "Needs you", claim: ev.id, text: ev.text, version: 1, promotedAt: at, needs: { actions: ev.actions ?? [], resolved: null, resolvedAt: null }, support: ev.lane ? [{ lane: ev.lane, role: ev.role ?? "agent", at, confidence: 1, verified: true }] : [] }));
+      break;
+    case "resolve": {
+      const c = card(ev.id);
+      if (c?.needs) Object.assign(c.needs, { resolved: ev.choice ?? "done", resolvedAt: at });
+      break;
+    }
+    case "speak":
+      for (const id of ev.ids ?? []) {
+        const c = card(id);
+        if (c) c.speakingAt = at;
+      }
+      break;
+    case "heard":
+      for (const id of ev.ids ?? []) {
+        const c = card(id);
+        if (c) Object.assign(c, { heardAt: at, heardVersion: c.version, speakingAt: null });
+      }
+      break;
+    case "read":
+      s.reads.push(at);
+      break;
+    case "bump": {
+      s.epoch += 1;
+      for (const c of s.cards) {
+        for (const w of c.working) s.voided.push({ type: "work", slot: c.id, lane: w.lane, role: w.role, at, why: ev.reason ?? "barge-in" });
+        c.working = [];
+      }
+      break;
+    }
+    case "end":
+      s.ended = at;
+      for (const c of s.cards) if (c.endedAt == null) c.endedAt = at;
+      s.kept = ev.keep ? { at, topics: s.topics.filter((t) => t.id === s.topic).map((t) => ({ ...t, cards: s.cards.filter((c) => c.topic === t.id && c.claim != null && cardKind(c) !== "resolved").map((c) => ({ id: c.id, kind: cardKind(c), slot: c.question, claim: c.text })) })).filter((t) => t.cards.length) } : null;
+      break;
+    default:
+      return prev;
+  }
+  return s;
+}
+function rankCards(state) {
+  const live = state.cards.filter((c) => (c.topic === state.topic || cardKind(c) === "needs") && c.shelvedAt == null && state.ended == null && cardKind(c) !== "resolved");
+  const key2 = (c) => {
+    const kind = cardKind(c);
+    return [kind === "needs" ? 0 : 1, c.q === state.question ? 0 : 1, kind === "changed" ? 0 : 1, -(c.confidence ?? -1), c.createdAt, state.cards.indexOf(c)];
+  };
+  return live.sort((a, b) => {
+    const ka = key2(a);
+    const kb = key2(b);
+    for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return ka[i] - kb[i];
+    return 0;
+  });
+}
+function contextBoard(state, t = state.at, opts = {}) {
+  const ranked = rankCards(state);
+  const cap = Math.min(state.cap, opts.cap ?? Infinity);
+  const visible = ranked.slice(0, cap);
+  const overflow = ranked.slice(cap);
+  const shelf = [];
+  if (state.ended == null) {
+    for (const top of state.topics) {
+      const cards = state.cards.filter((c) => c.topic === top.id && c.shelvedAt != null && t - c.shelvedAt < state.fadeAfter && cardKind(c) !== "resolved" && cardKind(c) !== "open");
+      if (cards.length) shelf.push({ topic: top.id, title: top.title, at: Math.min(...cards.map((c) => c.shelvedAt)), cards: cards.map((c) => c.id), waiting: cards.filter((c) => cardKind(c) === "needs").length });
+    }
+    if (overflow.length) shelf.push({ topic: state.topic, title: "More on this", at: state.at, cards: overflow.map((c) => c.id), waiting: overflow.filter((c) => cardKind(c) === "needs").length, overflow: true });
+  }
+  return { topic: state.topics.find((x) => x.id === state.topic) ?? null, visible, shelf, ended: state.ended, kept: state.kept };
+}
+var newsAt = (c) => Math.max(c.promotedAt ?? -Infinity, c.changedAt ?? -Infinity, c.revisedAt ?? -Infinity, c.needs ? c.createdAt : -Infinity);
+function readContext(state, opts = {}) {
+  const t = opts.t ?? state.at;
+  const since = opts.since ?? (state.reads.filter((r) => r <= t).pop() ?? -Infinity);
+  const { visible, topic } = contextBoard(state, t);
+  const cards = visible.filter((c) => c.claim != null).map((c) => {
+    const kind = cardKind(c);
+    if (c.needs) return { id: c.id, kind, ask: c.text, actions: [...c.needs.actions], from: c.support.map((x) => x.role)[0] ?? null, heard: isHeard(c) };
+    const out = { id: c.id, kind, slot: c.question, claim: c.text, confidence: c.confidence, backers: c.support.map((x) => x.role), verified: c.verified, heard: isHeard(c) };
+    if (kind === "changed") out.was = c.history[c.history.length - 1]?.text ?? null;
+    return out;
+  });
+  const open = visible.filter((c) => c.claim == null).map((c) => ({ id: c.id, slot: c.question, working: c.working.map((w) => w.role) }));
+  const pending = state.interrupts.filter((i) => {
+    const c = state.cards.find((x) => x.id === i.card);
+    return c && cardKind(c) === "changed" && visible.includes(c);
+  }).pop();
+  return {
+    topic: topic?.title ?? null,
+    cards,
+    open,
+    new_since_last_read: visible.filter((c) => newsAt(c) > since).map((c) => c.id),
+    interrupt: pending ? { card: pending.card, say: pending.say } : null
+  };
+}
+function contextTimeline(events = [], opts = {}) {
+  const sorted = events.map((e, i) => [e, i]).sort((a, b) => (a[0].at ?? 0) - (b[0].at ?? 0) || a[1] - b[1]).map((x) => x[0]);
+  const init = contextInit(opts);
+  const snaps = [{ at: -Infinity, state: init }];
+  const tl = {
+    opts,
+    snaps,
+    events: [],
+    append(ev) {
+      const last = snaps[snaps.length - 1];
+      const next = contextReduce(last.state, ev);
+      const at = Number(ev.at ?? 0);
+      if (last.at === at) last.state = next;
+      else snaps.push({ at, state: next });
+      tl.events.push(ev);
+      return tl;
+    },
+    /** Index of the newest snapshot at or before t. */
+    index(t) {
+      let lo = 0;
+      let hi = snaps.length - 1;
+      while (lo < hi) {
+        const mid = lo + hi + 1 >> 1;
+        if (snaps[mid].at <= t) lo = mid;
+        else hi = mid - 1;
+      }
+      return lo;
+    },
+    at(t) {
+      return snaps[tl.index(t)].state;
+    }
+  };
+  for (const e of sorted) tl.append(e);
+  return tl;
+}
+
+// src/contextView.js
+var CB_LAYOUT = Object.freeze({
+  phone: { open: 44, conclusion: 64, changed: 84, needs: 72, gap: 8, fly: [-26, -86], cap: 4 },
+  wide: { open: 50, conclusion: 76, changed: 98, needs: 84, gap: 10, fly: [-150, -28], cap: 5 }
+});
+var FLY_S = 0.62;
+var SVG = (body2) => `<svg class="lk-glyph" viewBox="0 0 14 14" aria-hidden="true">${body2}</svg>`;
+var CHECK2 = (k) => `<svg class="lk-cb-check" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 6.4l2.4 2.4l5.2-5.6" pathLength="1" stroke-dasharray="${n2(k)} 1"/></svg>`;
+var CHEV = SVG('<path d="M3.5 5.2L7 8.7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>');
+var NOTE = SVG('<rect x="3" y="2.2" width="8" height="9.6" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 5.2h4M5 7.4h4M5 9.4h2.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>');
+function kindStep(c, t) {
+  const steps = [["open", c.createdAt]];
+  if (c.needs) return { kind: cardKind(c), prev: null, at: c.createdAt };
+  if (c.promotedAt != null && c.promotedAt <= t) steps.push(["conclusion", c.promotedAt]);
+  if (c.changedAt != null && c.changedAt <= t) steps.push(["changed", c.changedAt]);
+  if (c.changedAt != null && c.heardAt != null && c.heardAt > c.changedAt && c.heardAt <= t) steps.push(["conclusion", c.heardAt]);
+  const last = steps[steps.length - 1];
+  const prev = steps.length > 1 ? steps[steps.length - 2][0] : null;
+  return { kind: last[0], prev, at: last[1] };
+}
+function layoutOf(state, at, L) {
+  const b = contextBoard(state, at, { cap: L.cap });
+  let y = 0;
+  const items = /* @__PURE__ */ new Map();
+  for (const c of b.visible) {
+    const h = L[cardKind(c)] ?? L.conclusion;
+    items.set(c.id, { y, h, op: 1, s: 1 });
+    y += h + L.gap;
+  }
+  return { items, total: Math.max(0, y - L.gap), shelved: new Set(state.cards.filter((c) => c.shelvedAt != null).map((c) => c.id)), ended: state.ended != null };
+}
+function blend(from, to, dt, ease, reduce) {
+  const e = reduce ? 1 : io(clamp01(dt / ease));
+  const out = /* @__PURE__ */ new Map();
+  for (const [id, p] of to.items) {
+    const f = from.get(id);
+    if (f) out.set(id, { y: f.y + (p.y - f.y) * e, h: f.h + (p.h - f.h) * e, op: f.op + (1 - f.op) * e, s: f.s + (1 - f.s) * e });
+    else out.set(id, { y: p.y, h: p.h * e, op: clamp01((e - 0.3) / 0.7), s: 1, enter: true });
+  }
+  const leaving = [...from].filter(([id, f]) => !to.items.has(id) && f.op > 3e-3).sort((a, b) => a[1].y - b[1].y);
+  leaving.forEach(([id, f], i) => {
+    const ei = reduce ? 1 : io(clamp01((dt - 0.06 * i) / ease));
+    const drift = to.shelved.has(id) ? 18 : 8;
+    out.set(id, { y: f.y + drift * ei, h: f.h, op: f.op * (1 - ei), s: f.s - 0.03 * ei, leave: true });
+  });
+  return out;
+}
+var memo = /* @__PURE__ */ new WeakMap();
+function positions(tl, t, L, name, ease, reduce) {
+  let m = memo.get(tl);
+  if (!m) memo.set(tl, m = {});
+  const key2 = `${name}:${ease}:${reduce ? 1 : 0}`;
+  if (!m[key2] || m[key2].n !== tl.snaps.length) m[key2] = { n: tl.snaps.length, starts: [/* @__PURE__ */ new Map()], layouts: [] };
+  const c = m[key2];
+  const lay = (k2) => {
+    var _a;
+    return (_a = c.layouts)[k2] ?? (_a[k2] = layoutOf(tl.snaps[k2].state, tl.snaps[k2].at, L));
+  };
+  const k = tl.index(t);
+  for (let i = c.starts.length; i <= k; i++) {
+    const prevAt = tl.snaps[i - 1].at;
+    const dt = tl.snaps[i].at - (Number.isFinite(prevAt) ? prevAt : tl.snaps[i].at - 99);
+    c.starts[i] = i === 1 ? /* @__PURE__ */ new Map() : blend(c.starts[i - 1], lay(i - 1), dt, ease, reduce);
+  }
+  if (k === 0) return /* @__PURE__ */ new Map();
+  return blend(c.starts[k], lay(k), t - tl.snaps[k].at, ease, reduce);
+}
+function shownConfidence(c, t, flyAt, reduce) {
+  if (c.confidence == null) return null;
+  const landed = c.support.filter((s, i) => reduce || t >= flyAt(s, i) + FLY_S);
+  if (!landed.length) return null;
+  const conf = (list) => list.length === c.support.length ? c.confidence : combineConfidence(list.map((s) => s.confidence), list.some((s) => s.verified));
+  const n3 = landed.length;
+  const target = conf(landed);
+  const prev = n3 > 1 ? conf(landed.slice(0, -1)) : target * 0.6;
+  const lastAt = flyAt(landed[n3 - 1], c.support.indexOf(landed[n3 - 1])) + FLY_S;
+  const k = reduce ? 1 : io(clamp01((t - lastAt) / 0.44));
+  return prev + (target - prev) * k;
+}
+function dotsHtml(c, t, th, L, reduce, flyAt) {
+  const out = [];
+  c.support.forEach((s, i) => {
+    const col = roleTint(th, s.role);
+    const at = flyAt(s, i);
+    const k = reduce ? 1 : clamp01((t - at) / FLY_S);
+    if (k <= 0) return;
+    const style = [`--lk-dc:${col}`];
+    let cls = "lk-cb-dot";
+    if (k < 1) {
+      const e = io(k);
+      const [fx, fy] = L.fly;
+      style.push(`--lk-fx:${fx}px`, `--lk-fy:${fy}px`, `--lk-r:${n2(1 - e)}`, `--lk-arc:${n2(26 * Math.sin(Math.PI * e))}px`, `--lk-s:${n2(1.5 - 0.5 * e)}`, `opacity:${n2(0.35 + 0.65 * Math.min(1, k * 3))}`);
+      cls += " lk-cb-fly";
+    } else {
+      const land = reduce ? 1 : clamp01((t - at - FLY_S) / 0.6);
+      if (land < 1) {
+        style.push(`--lk-ring:${n2(land)}`);
+        cls += " lk-cb-landed";
+      }
+    }
+    out.push(`<i class="${cls}"${k < 1 ? ` data-from="${esc(s.lane)}"` : ""} title="${esc(String(s.role).toUpperCase())}${s.label ? ` \xB7 ${esc(s.label)}` : ""}${s.verified ? " \xB7 verified" : ""}" style="${style.join(";")}"></i>`);
+  });
+  return out.join("");
+}
+function workDots(c, t, th, reduce) {
+  return c.working.map((w, i) => {
+    const op = reduce ? 0.9 : 0.35 + 0.65 * Math.max(0, Math.sin(t * 5.2 - i * 1.1));
+    const inK = reduce ? 1 : io(clamp01((t - w.at) / 0.44));
+    return `<i class="lk-cb-wdot" style="--lk-dc:${roleTint(th, w.role)};opacity:${n2(op * inK)};transform:scale(${n2(0.4 + 0.6 * inK)})"></i>`;
+  }).join("");
+}
+function openLine(c) {
+  const lead = [...c.working].sort((a, b) => LEAD_ORDER.indexOf(a.role) - LEAD_ORDER.indexOf(b.role))[0];
+  if (!lead) return `${c.label} \xB7 lanes starting`;
+  return `${c.label} \xB7 ${lead.label ?? String(lead.role)} checking`;
+}
+function cardInner(c, kind, t, th, L, o, flyAt) {
+  const reduce = o.reduce;
+  const heard = isHeard(c);
+  const hk = c.heardAt != null && heard ? reduce ? 0 : 1 - io(clamp01((t - c.heardAt) / 0.44)) : 1;
+  const mark = hk > 0.01 && kind !== "open" ? `<i class="lk-cb-new" title="not heard yet" style="transform:scale(${n2(hk)});opacity:${n2(hk)};width:${n2(6 * hk)}px;margin-right:${n2(7 * hk)}px"></i>` : "";
+  if (kind === "open") {
+    return `<div class="lk-cb-row lk-cb-open-row"><span class="lk-cb-spin" aria-hidden="true">${workDots(c, t, th, reduce) || '<i class="lk-cb-wdot" style="opacity:0.4"></i>'}</span><span class="lk-cb-line">${esc(openLine(c))}</span></div>`;
+  }
+  const conf = shownConfidence(c, t, flyAt, reduce);
+  const confHtml = conf != null && !c.needs ? `<span class="lk-cb-conf">${Math.round(conf * 100)}%</span>` : "";
+  const verified = c.verified && !c.needs;
+  const vAt = verified ? Math.min(...c.support.filter((s) => s.verified).map((s) => flyAt(s, c.support.indexOf(s)) + FLY_S)) : null;
+  const vk = verified ? reduce ? 1 : clamp01((t - vAt) / 0.4) : 0;
+  const check = verified && vk > 0 ? `<span class="lk-cb-verified" title="verified" style="opacity:${n2(Math.min(1, vk * 2))}">${CHECK2(vk)}</span>` : "";
+  const tag = kind === "needs" ? "NEEDS YOU" : kind === "changed" ? "CHANGED" : String(c.tag ?? c.label ?? "").toUpperCase();
+  const dots = c.needs ? "" : `<span class="lk-cb-dots">${dotsHtml(c, t, th, L, reduce, flyAt)}</span>`;
+  const head = `<div class="lk-cb-row lk-cb-head">${mark}<span class="lk-cb-tag">${esc(tag)}</span><span class="lk-cb-end">${check}${dots}${confHtml}</span></div>`;
+  if (kind === "needs") {
+    const acts = (c.needs.actions ?? []).map((a, i) => `<button type="button" class="lk-cb-act${i === 0 ? " lk-cb-primary" : ""}" data-lk-act="${esc(a)}">${esc(a)}</button>`).join("");
+    return head + `<div class="lk-cb-row lk-cb-ask"><span class="lk-cb-claim">${esc(c.text)}</span><span class="lk-cb-acts">${acts}</span></div>`;
+  }
+  const swapAt = c.changedAt ?? c.revisedAt;
+  const sk = swapAt != null && !reduce ? io(clamp01((t - swapAt) / 0.44)) : 1;
+  const old = c.history[c.history.length - 1];
+  let claim = `<span class="lk-cb-claim">${esc(c.text)}</span>`;
+  if (sk < 1 && old) claim = `<span class="lk-cb-swap"><span class="lk-cb-claim" style="opacity:${n2(1 - sk)};transform:translateY(${n2(-6 * sk)}px)">${esc(old.text)}</span><span class="lk-cb-claim" style="opacity:${n2(sk)};transform:translateY(${n2(6 * (1 - sk))}px)">${esc(c.text)}</span></span>`;
+  let body2 = `<div class="lk-cb-row lk-cb-body">${claim}</div>`;
+  if (o.wide && c.detail) body2 += `<div class="lk-cb-row lk-cb-detail">${esc(c.detail)}</div>`;
+  if (kind === "changed" && old) {
+    const strike = reduce ? 100 : Math.round(io(clamp01((t - c.changedAt - 0.2) / 0.5)) * 100);
+    body2 += `<div class="lk-cb-row lk-cb-was"><span class="lk-cb-was-tag">WAS</span><s style="--lk-strike:${strike}%">${esc(old.text)}</s></div>`;
+  }
+  return head + body2;
+}
+function renderContextBoard(view, t, o = {}) {
+  const th = theme(o.theme);
+  const tl = view?.context;
+  const ease = th.motion?.ease ?? 0.44;
+  const name = o.wide ? "wide" : "phone";
+  const L = CB_LAYOUT[name];
+  if (!tl) return `<section class="lk-cb" data-lk-cb="${name}"><header class="lk-head"><span class="lk-micro">CONTEXT</span></header></section>`;
+  const state = tl.at(t);
+  const board = contextBoard(state, t, { cap: L.cap });
+  const pos = positions(tl, t, L, name, ease, o.reduce);
+  const flyAt = (c) => (s, i) => Math.max(s.at, c.promotedAt ?? s.at) + (c.promotedAt != null && s.at <= c.promotedAt ? i * 0.16 : 0);
+  const byId = (id) => state.cards.find((c) => c.id === id);
+  const cards = [];
+  let bottom = 0;
+  for (const [id, p] of pos) {
+    const c = byId(id);
+    if (!c || p.op <= 3e-3) continue;
+    const ks = kindStep(c, t);
+    const kr = o.reduce || ks.prev == null ? 1 : clamp01((t - ks.at) / ease);
+    const fa = flyAt(c);
+    let inner = cardInner(c, ks.kind, t, th, L, o, fa);
+    if (kr < 1) {
+      const old = c.history[c.history.length - 1];
+      const was = ks.kind === "changed" && old ? { ...c, text: old.text, support: old.support, confidence: old.confidence, changedAt: null, revisedAt: null, history: c.history.slice(0, -1) } : c;
+      const outK = 1 - io(clamp01(kr / 0.5));
+      const inK = io(clamp01((kr - 0.3) / 0.7));
+      inner = `<div class="lk-cb-x" style="opacity:${n2(outK)}">${cardInner(was, ks.prev, t, th, L, { ...o, reduce: true }, fa)}</div><div class="lk-cb-x lk-cb-x-in" style="opacity:${n2(inK)};transform:translateY(${n2(4 * (1 - inK))}px)">${inner}</div>`;
+    }
+    const kind = ks.kind;
+    const styles = [`top:${n2(p.y)}px`, `height:${n2(p.h)}px`, `opacity:${n2(p.op)}`];
+    if (p.s !== 1) styles.push(`transform:scale(${n2(p.s)})`);
+    const flash = c.changedAt != null && !o.reduce ? 1 - clamp01((t - c.changedAt) / 1.6) : 0;
+    if (flash > 0) styles.push(`--lk-hl:${n2(flash)}`);
+    const glow = c.promotedAt != null && !o.reduce && !c.needs ? 1 - clamp01((t - c.promotedAt) / 0.9) : 0;
+    if (glow > 0 && flash <= 0) styles.push(`--lk-glow:${n2(glow)}`);
+    const pin = c.needs && !o.reduce ? 1 - clamp01((t - c.createdAt) / 0.9) : 0;
+    if (pin > 0) styles.push(`--lk-glow:${n2(pin)}`);
+    const speaking = c.speakingAt != null && c.speakingAt <= t && !isHeard(c);
+    if (speaking) styles.push(`--lk-say:${n2(o.reduce ? 1 : 0.55 + 0.45 * Math.sin((t - c.speakingAt) * 3.4) ** 2)}`);
+    cards.push(`<li class="lk-cb-card${flash > 0 ? " lk-cb-hl" : ""}${glow > 0 || pin > 0 ? " lk-cb-glow" : ""}${speaking ? " lk-cb-say" : ""}" data-kind="${kind}" data-card="${esc(c.id)}" data-heard="${isHeard(c)}"${p.leave ? " data-leaving" : ""} style="${styles.join(";")}">${inner}</li>`);
+    if (!p.leave) bottom = Math.max(bottom, p.y + p.h);
+  }
+  const shelf = board.shelf.map((sh) => {
+    const age = t - sh.at;
+    const inK = o.reduce ? 1 : io(clamp01((age - 0.45) / ease));
+    const fade = 1 - 0.55 * clamp01(age / state.fadeAfter);
+    const outK = o.reduce ? 1 : 1 - io(clamp01((age - state.fadeAfter + ease) / ease));
+    const n3 = sh.cards.length;
+    const bits = [`${n3} card${n3 === 1 ? "" : "s"}`, sh.waiting ? `${sh.waiting} waiting on you` : ""].filter(Boolean).join(" \xB7 ");
+    return `<li class="lk-cb-shelf-row" style="opacity:${n2(inK * fade * outK)};max-height:${n2(40 * inK)}px;transform:translateY(${n2((1 - inK) * -8)}px)"><span class="lk-cb-tag">EARLIER</span><span class="lk-cb-shelf-title">${esc(sh.title)}</span><span class="lk-cb-shelf-sum">${esc(bits)}</span>${sh.waiting ? '<i class="lk-cb-wait"></i>' : ""}<span class="lk-cb-chev">${CHEV}</span></li>`;
+  }).join("");
+  const topics = state.topics;
+  const cur = topics[topics.length - 1];
+  const prevT = topics.length > 1 ? topics[topics.length - 2] : null;
+  const tk = cur && prevT && !o.reduce ? io(clamp01((t - cur.at) / ease)) : 1;
+  const tOut = 1 - Math.min(1, 2 * tk);
+  const tIn = Math.max(0, 2 * tk - 1);
+  const title = cur ? tk < 1 ? `<span class="lk-cb-topic lk-xfade"><span style="opacity:${n2(tOut)};transform:translateY(${n2(-5 * (1 - tOut))}px)">${esc(prevT.title)}</span><span style="opacity:${n2(tIn)};transform:translateY(${n2(5 * (1 - tIn))}px)">${esc(cur.title)}</span></span>` : `<span class="lk-cb-topic"><span>${esc(cur.title)}</span></span>` : "";
+  const unheard = board.visible.filter((c) => c.claim != null && !isHeard(c) && cardKind(c) !== "open").length;
+  const count = state.ended == null && unheard ? `<span class="lk-cb-count"><i class="lk-cb-new"></i>${unheard} new</span>` : '<span class="lk-cb-count"></span>';
+  let toast = "";
+  if (state.kept?.topics.length) {
+    const k = o.reduce ? 1 : io(clamp01((t - state.kept.at - 0.35) / ease));
+    const what = state.kept.topics.map((x) => x.title).join(" + ");
+    const n3 = state.kept.topics.reduce((a, x) => a + x.cards.length, 0);
+    toast = `<div class="lk-cb-toast" role="status" style="opacity:${n2(k)};transform:translate(-50%,${n2(14 * (1 - k))}px)"><span class="lk-cb-toast-ic">${NOTE}</span><span class="lk-cb-toast-main">Kept to notes</span><span class="lk-cb-toast-sum">${esc(what)} \xB7 ${n3} card${n3 === 1 ? "" : "s"}</span></div>`;
+  } else if (state.ended != null) {
+    const k = o.reduce ? 1 : io(clamp01((t - state.ended - 0.35) / ease));
+    toast = `<div class="lk-cb-toast lk-cb-toast-quiet" role="status" style="opacity:${n2(k)};transform:translate(-50%,${n2(14 * (1 - k))}px)"><span class="lk-cb-toast-main">${state.kept ? "Nothing to keep on this topic" : "Board cleared"}</span></div>`;
+  }
+  const empty = !cards.length && !shelf && !toast ? `<li class="lk-cb-empty">Conclusions land here, one per question.</li>` : "";
+  const dev = o.wide && !o.noDev ? renderVoiceSees(state, t, { ...o, tl }) : "";
+  return `<section class="lk-cb" data-lk-cb="${name}" aria-label="Context board"><header class="lk-head"><span class="lk-micro">CONTEXT</span>${title}${count}</header><ol class="lk-cb-stack" style="--lk-cb-h:${n2(bottom)}px">${cards.join("")}${empty}</ol><ol class="lk-cb-shelf">${shelf}</ol>${toast}</section>${dev}`;
+}
+function compactJson(obj) {
+  const one = (v) => JSON.stringify(v).replace(/","/g, '", "').replace(/":/g, '": ').replace(/,"/g, ', "');
+  const lines = Object.entries(obj).map(([k, v]) => {
+    if (Array.isArray(v) && v.length && typeof v[0] === "object") return `  "${k}": [
+${v.map((x) => `    ${one(x)}`).join(",\n")}
+  ]`;
+    return `  "${k}": ${one(v)}`;
+  });
+  return `{
+${lines.join(",\n")}
+}`;
+}
+function tintJson(obj, fresh = /* @__PURE__ */ new Set()) {
+  const json = compactJson(obj);
+  return esc(json).replace(/(&quot;[a-z_]+&quot;)(: )/g, '<span class="lk-j-k">$1</span>$2').replace(/(&quot;id&quot;<\/span>: )&quot;([a-z0-9-]+)&quot;/g, (m, k, id) => `${k}<span class="lk-j-s${fresh.has(id) ? " lk-j-fresh" : ""}">&quot;${id}&quot;</span>`).replace(/(<\/span>: )(-?\d+(\.\d+)?|true|false|null)(?=[,}\]\n]|$)/g, '$1<span class="lk-j-n">$2</span>');
+}
+function readoutParts(read) {
+  const lines = tintJson(read, new Set(read.new_since_last_read)).split("\n").map((l) => {
+    const ind = l.length - l.trimStart().length;
+    return `<span class="lk-j-l" style="padding-left:${ind + 2}ch">${l.trimStart()}</span>`;
+  }).join("");
+  const n3 = read.cards.length;
+  return { lines, sum: `${n3} card${n3 === 1 ? "" : "s"} \xB7 ${read.open.length} open` };
+}
+var vsMemo = /* @__PURE__ */ new WeakMap();
+function readoutStep(tl, t) {
+  let m = vsMemo.get(tl);
+  if (!m || m.n !== tl.snaps.length) vsMemo.set(tl, m = { n: tl.snaps.length, parts: [], start: [] });
+  const at = (k2) => Number.isFinite(tl.snaps[k2].at) ? tl.snaps[k2].at : 0;
+  const part = (k2) => {
+    var _a;
+    return (_a = m.parts)[k2] ?? (_a[k2] = readoutParts(readContext(tl.snaps[k2].state, { t: at(k2) })));
+  };
+  const same = (a, b) => a.lines === b.lines && a.sum === b.sum;
+  const k = tl.index(t);
+  if (m.start[k] == null) {
+    let j2 = k;
+    while (j2 > 0 && same(part(j2 - 1), part(k))) j2--;
+    m.start[k] = j2;
+  }
+  const j = m.start[k];
+  return { cur: part(k), prev: j > 0 ? part(j - 1) : null, at: at(j) };
+}
+function renderVoiceSees(state, t, o = {}) {
+  const open = o.dev === true;
+  const step = o.tl ? readoutStep(o.tl, t) : { cur: readoutParts(readContext(state, { t })), prev: null, at: -Infinity };
+  const ease = theme(o.theme).motion?.ease ?? 0.44;
+  const k = step.prev && !o.reduce ? io(clamp01((t - step.at) / ease)) : 1;
+  const fade = (pick2, wrap) => k >= 1 || pick2(step.prev) === pick2(step.cur) ? wrap(pick2(step.cur), "") : wrap(pick2(step.prev), ` style="opacity:${n2(1 - k)}"`) + wrap(pick2(step.cur), ` style="opacity:${n2(k)}"`);
+  const xf = k < 1 ? " lk-vs-xf" : "";
+  const body2 = open ? `<pre class="lk-vs-json${xf}">${fade((p) => p.lines, (s, st) => `<span class="lk-vs-layer"${st}>${s}</span>`)}</pre>` : "";
+  const sum = `<span class="lk-vs-sum${xf}">${fade((p) => p.sum, (s, st) => `<span${st}>${esc(s)}</span>`)}</span>`;
+  return `<section class="lk-vs" data-open="${open}"><button type="button" class="lk-vs-head" data-lk-dev aria-expanded="${open}"><span class="lk-micro">WHAT THE VOICE SEES</span>${sum}<span class="lk-cb-chev" style="transform:rotate(${open ? 180 : 0}deg)">${CHEV}</span></button>${body2}</section>`;
+}
+
 // src/phone.js
 var PHONE_MAX = 560;
 var WORD = {
@@ -2502,26 +3081,30 @@ function shortLabel(lane) {
   s = s.replace(/^(DeepSeek)\s+V[\d.]+\s+/i, "$1 ").replace(/^\w+\s+council$/i, "Council");
   return s;
 }
-var SVG = (body2) => `<svg class="lk-glyph" viewBox="0 0 14 14" aria-hidden="true">${body2}</svg>`;
+var SVG2 = (body2) => `<svg class="lk-glyph" viewBox="0 0 14 14" aria-hidden="true">${body2}</svg>`;
 var G = {
-  check: SVG('<path d="M3 7.4l2.6 2.6L11 4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'),
-  dot: SVG('<circle cx="7" cy="7" r="3.4" fill="currentColor"/>'),
-  ring: SVG('<circle cx="7" cy="7" r="3.6" fill="none" stroke="currentColor" stroke-width="1.5"/>'),
-  redo: SVG('<path d="M10.6 5.2A4.2 4.2 0 1 0 11.2 8.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M11.4 2.6v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'),
-  cross: SVG('<path d="M4 4l6 6M10 4l-6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'),
-  slash: SVG('<circle cx="7" cy="7" r="4.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4.2 9.8l5.6-5.6" stroke="currentColor" stroke-width="1.4"/>'),
-  lock: SVG('<rect x="3.2" y="6.4" width="7.6" height="5.4" rx="1.2" fill="currentColor"/><path d="M4.9 6.4V5a2.1 2.1 0 0 1 4.2 0v1.4" fill="none" stroke="currentColor" stroke-width="1.4"/>'),
-  up: SVG('<path d="M4.6 2.8h6.6v6.6M11 3L3.4 10.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'),
-  scale: SVG('<path d="M7 2.4v9.2M3.4 11.6h7.2M2.4 4.4h9.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M2.4 4.6L1.2 7.6h2.4zM11.6 4.6l-1.2 3h2.4z" fill="currentColor"/>')
+  check: SVG2('<path d="M3 7.4l2.6 2.6L11 4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'),
+  dot: SVG2('<circle cx="7" cy="7" r="3.4" fill="currentColor"/>'),
+  draft: SVG2('<circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="7" cy="7" r="1.7" fill="currentColor"/>'),
+  ring: SVG2('<circle cx="7" cy="7" r="3.6" fill="none" stroke="currentColor" stroke-width="1.5"/>'),
+  redo: SVG2('<path d="M10.6 5.2A4.2 4.2 0 1 0 11.2 8.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M11.4 2.6v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'),
+  cross: SVG2('<path d="M4 4l6 6M10 4l-6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'),
+  slash: SVG2('<circle cx="7" cy="7" r="4.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4.2 9.8l5.6-5.6" stroke="currentColor" stroke-width="1.4"/>'),
+  lock: SVG2('<rect x="3.2" y="6.4" width="7.6" height="5.4" rx="1.2" fill="currentColor"/><path d="M4.9 6.4V5a2.1 2.1 0 0 1 4.2 0v1.4" fill="none" stroke="currentColor" stroke-width="1.4"/>'),
+  up: SVG2('<path d="M4.6 2.8h6.6v6.6M11 3L3.4 10.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'),
+  scale: SVG2('<path d="M7 2.4v9.2M3.4 11.6h7.2M2.4 4.4h9.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M2.4 4.6L1.2 7.6h2.4zM11.6 4.6l-1.2 3h2.4z" fill="currentColor"/>')
 };
 function dotsGlyph(t, reduce) {
   const op = (i) => reduce ? 0.8 : 0.3 + 0.7 * Math.max(0, Math.sin(t * 6.2 - i * 0.95));
-  return SVG([3, 7, 11].map((x, i) => `<circle cx="${x}" cy="7" r="1.5" fill="currentColor" opacity="${n2(op(i))}"/>`).join(""));
+  return SVG2([3, 7, 11].map((x, i) => `<circle cx="${x}" cy="7" r="1.5" fill="currentColor" opacity="${n2(op(i))}"/>`).join(""));
 }
-function laneGlyph(lane, t, th, reduce) {
+function laneGlyph(lane, t, th, reduce, board, backing) {
   const s = lane.state ?? "idle";
   if (s === "thinking") return { g: dotsGlyph(t, reduce), tone: th.accent, word: "thinking" };
   if (s === "retrying") return { g: G.redo, tone: th.warn, word: "retrying", spin: true };
+  if (board === "v2" && ["answered", "verified", "corrected"].includes(s)) {
+    return backing?.has(lane.id) ? { g: G.check, tone: th.ok, word: "on the board (backs a card)" } : { g: G.draft, tone: th.info, word: "draft (kept in the lane, not on the board)" };
+  }
   if (s === "answered") return { g: G.dot, tone: th.info, word: "answered" };
   if (s === "verified") return { g: G.check, tone: th.ok, word: "verified" };
   if (s === "corrected") return { g: G.redo, tone: th.warn, word: "corrected" };
@@ -2593,12 +3176,13 @@ function renderLaneChips(view, t, o = {}) {
   const ease = th.motion?.ease ?? 0.44;
   const focus = o.ui?.sheet ? o.ui.focus ?? null : null;
   const chips = [];
+  const backing = o.board === "v2" && view?.context ? new Set(contextBoard(view.context.at(t), t, { cap: CB_LAYOUT.phone.cap }).visible.flatMap((c) => c.support.filter((s) => t >= s.at).map((s) => s.lane))) : null;
   for (const lane of lanes2) {
     const k = laneIn(lane, t, th, o.reduce);
     if (k <= 3e-3) continue;
     const c = laneHue(th, lane);
     const rc = roleTint(th, lane.role);
-    const g = laneGlyph(lane, t, th, o.reduce);
+    const g = laneGlyph(lane, t, th, o.reduce, o.board, backing);
     const since = lane.stateAt != null && lane.prevState != null && !o.reduce ? (t - lane.stateAt) / (ease * 1.6) : 1;
     const flash = since >= 0 && since < 1 ? 1 - since : 0;
     const spin = g.spin && !o.reduce ? ` style="transform:rotate(${Math.round(t * 300 % 360)}deg)"` : "";
@@ -2723,7 +3307,7 @@ function renderSheetPeek(view, t, o = {}) {
   const title = focus ? `${String(focus.role).toUpperCase()} lane` : "History";
   const extra = [replaced ? `${replaced} replaced` : "", cancelled ? `${cancelled} cancelled` : ""].filter(Boolean);
   const sum = focus ? esc(focus.label ?? focus.id) : extra.length ? extra.join(" \xB7 ") : `${items.length} write${items.length === 1 ? "" : "s"}`;
-  return `<span class="lk-grip" aria-hidden="true"></span><span class="lk-sheet-title">${esc(title)}</span><span class="lk-sheet-sum">${sum}</span><span class="lk-chev" aria-hidden="true" style="transform:rotate(${Math.round(180 * k)}deg)">${SVG('<path d="M3.5 8.8L7 5.3l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>')}</span>`;
+  return `<span class="lk-grip" aria-hidden="true"></span><span class="lk-sheet-title">${esc(title)}</span><span class="lk-sheet-sum">${sum}</span><span class="lk-chev" aria-hidden="true" style="transform:rotate(${Math.round(180 * k)}deg)">${SVG2('<path d="M3.5 8.8L7 5.3l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>')}</span>`;
 }
 function renderSheetBody(view, t, o = {}) {
   const lanes2 = view?.lanes ?? [];
@@ -2744,7 +3328,7 @@ function phoneParts(view, t, o = {}) {
     orbit: renderLaneOrbit(view, t, { ...opts, compact: true, size: o.phoneSize ?? 216 }),
     caption: renderPhoneCaption(view, t, opts),
     chips: renderLaneChips(view, t, opts),
-    know: view?.feed ? renderKnowFeed(view.feed, t, { ...opts, lanes: view.lanes }) : "",
+    know: o.board === "v2" && view?.context ? renderContextBoard(view, t, opts) : view?.feed ? renderKnowFeed(view.feed, t, { ...opts, lanes: view.lanes }) : "",
     peek: renderSheetPeek(view, t, opts),
     body: k > 3e-3 ? renderSheetBody(view, t, opts) : "",
     sheet: k
@@ -2792,17 +3376,21 @@ function renderCallLine(view, t, o = {}) {
 function panelParts(view, t, o = {}) {
   const th = theme(o.theme);
   const opts = { ...o, theme: th };
+  const v2 = o.board === "v2" && view?.context;
+  const railOpts = v2 ? { ...opts, noQuotes: true, topicAt: view.context.at(t).topics.at(-1)?.at ?? null } : opts;
   return {
     orbit: renderLaneOrbit(view, t, opts),
     call: renderCallLine(view, t, opts),
-    rail: renderLaneRail(view, t, opts),
-    feed: view?.feed ? renderBlackboardFeed(view.feed, t, { ...opts, lanes: view.lanes }) : ""
+    // v2: the 'What the voice sees' panel sits under the rail, so the board stays under the orb.
+    rail: renderLaneRail(view, t, railOpts) + (v2 ? renderVoiceSees(view.context.at(t), t, { ...opts, tl: view.context }) : ""),
+    feed: v2 ? renderContextBoard(view, t, { ...opts, wide: true, noDev: true }) : view?.feed ? renderBlackboardFeed(view.feed, t, { ...opts, lanes: view.lanes }) : ""
   };
 }
 function renderLanesPanel(view, t, o = {}) {
   if (o.layout === "phone") return renderPhonePanel(view, t, o);
   const p = panelParts(view, t, o);
-  return `<div class="lk-root lk-panel" data-lk-theme="${theme(o.theme).name}"><div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host">${p.orbit}</div><div class="lk-call-host">${p.call}</div></div><div class="lk-rail-host">${p.rail}</div><div class="lk-feed-host">${p.feed}</div></div></div>`;
+  const v2 = o.board === "v2" && view?.context ? ' data-lk-board="v2" data-lk-layout="wide"' : "";
+  return `<div class="lk-root lk-panel" data-lk-theme="${theme(o.theme).name}"${v2}><div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host">${p.orbit}</div><div class="lk-call-host">${p.call}</div></div><div class="lk-rail-host">${p.rail}</div><div class="lk-feed-host">${p.feed}</div></div></div>`;
 }
 
 // src/board.js
@@ -3193,11 +3781,28 @@ var setHtml = (el, html, cache3, k) => {
   cache3[k] = html;
   el.innerHTML = html;
 };
+function placeFlights(el) {
+  const sc = el.getBoundingClientRect().width / el.offsetWidth || 1;
+  for (const dot of el.querySelectorAll(".lk-cb-fly[data-from]")) {
+    const id = CSS.escape(dot.dataset.from);
+    const src = el.querySelector(`.lk-chips-host [data-lk-chip="${id}"] .lk-swatch, .lk-rail-host .lk-row[data-lane="${id}"] .lk-swatch`);
+    if (!src) continue;
+    dot.style.transform = "none";
+    const d = dot.getBoundingClientRect();
+    dot.style.transform = "";
+    const s = src.getBoundingClientRect();
+    dot.style.setProperty("--lk-fx", `${n2((s.left + s.width / 2 - (d.left + d.width / 2)) / sc)}px`);
+    dot.style.setProperty("--lk-fy", `${n2((s.top + s.height / 2 - (d.top + d.height / 2)) / sc)}px`);
+  }
+}
 var WIDE_SKELETON = '<div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host"></div><div class="lk-call-host"></div></div><div class="lk-rail-host"></div><div class="lk-feed-host"></div></div>';
 function mountLanesPanel(el, opts = {}) {
   const th = theme(opts.theme);
   el.classList.add("lk-root", "lk-panel");
   el.dataset.lkTheme = th.name;
+  const board = opts.board === "v2" ? "v2" : "v1";
+  el.dataset.lkBoard = board;
+  let devOpen = opts.dev === true;
   const want = opts.layout ?? "auto";
   const pick2 = () => want === "auto" ? (el.clientWidth || el.getBoundingClientRect?.().width || 1e4) < PHONE_MAX ? "phone" : "wide" : want;
   let layout = null;
@@ -3224,7 +3829,7 @@ function mountLanesPanel(el, opts = {}) {
   const store = createLanesStore({ config: opts.config, clock: () => loop.clock() });
   loop = createLoop((t, orbitT, reduce) => {
     const view = fixed ?? store.view;
-    const o = { theme: th, size: opts.size, reduce, orbitT, paused: loop.paused(), max: opts.max, orb: opts.orb };
+    const o = { theme: th, size: opts.size, reduce, orbitT, paused: loop.paused(), max: opts.max, orb: opts.orb, board, dev: devOpen };
     if (layout === "phone") {
       const scripted = view?.ui;
       const p = phoneParts(view, t, { ...o, phoneSize: opts.phoneSize ?? orbFit(), ui: scripted ?? ui, uiT: scripted ? t : uiNow() });
@@ -3239,6 +3844,7 @@ function mountLanesPanel(el, opts = {}) {
       setHtml(el.querySelector(".lk-sheet-body"), p.body, cache3, "body");
       el.style.setProperty("--lk-sheet", n2(p.sheet));
       el.querySelector(".lk-sheet").toggleAttribute("data-open", p.sheet > 0.5);
+      if (board === "v2") placeFlights(el);
       return;
     }
     const parts = panelParts(view, t, o);
@@ -3246,6 +3852,7 @@ function mountLanesPanel(el, opts = {}) {
     setHtml(host("call"), parts.call, cache3, "call");
     setHtml(host("rail"), parts.rail, cache3, "rail");
     setHtml(host("feed"), parts.feed, cache3, "feed");
+    if (board === "v2") placeFlights(el);
   }, { fps: opts.fps, reduce: opts.reduce });
   build();
   const animateUi = () => {
@@ -3266,6 +3873,11 @@ function mountLanesPanel(el, opts = {}) {
     animateUi();
   }
   const onClick = (e) => {
+    if (e.target.closest?.("[data-lk-dev]")) {
+      devOpen = !devOpen;
+      loop.frame();
+      return;
+    }
     if (layout !== "phone") return;
     const chip = e.target.closest?.("[data-lk-chip]");
     if (chip) {
@@ -3406,12 +4018,17 @@ function mountBlackboardFeed(el, opts = {}) {
 export {
   CALL_WORD,
   CATALOG,
+  CB_LAYOUT,
+  CONTEXT_CAP,
+  CONTEXT_KINDS,
   EFFORT_PIPS,
   EPOCH_R,
   FX_DUR,
   ICE_INPUT,
   LAND,
   LANE_STATES,
+  LANE_WEIGHT,
+  LEAD_ORDER,
   LOOP,
   ORB,
   ORBIT_R,
@@ -3429,6 +4046,7 @@ export {
   THEMES,
   THEME_NAMES,
   TYPE_CPS,
+  VERIFIED_FLOOR,
   VIEW,
   VIEW_H,
   WORDS_PER_S,
@@ -3436,13 +4054,21 @@ export {
   badges,
   buildView,
   callAt,
+  cardKind,
   chainOf,
+  combineConfidence,
+  compactJson,
+  contextBoard,
+  contextInit,
+  contextReduce,
+  contextTimeline,
   councilStatus,
   createBlackboard,
   createLanesStore,
   createLoop,
   createScenario,
   deriveLanes,
+  editSlot,
   eo,
   feedFrom,
   feedInit,
@@ -3452,6 +4078,7 @@ export {
   iceOrbAdapter,
   inferRole,
   io,
+  isHeard,
   isLaneStatus,
   knowRows,
   laneHue,
@@ -3474,9 +4101,12 @@ export {
   panelParts,
   phoneParts,
   prog,
+  rankCards,
+  readContext,
   registerOrbAdapter,
   renderBlackboardFeed,
   renderCallLine,
+  renderContextBoard,
   renderKnowFeed,
   renderLaneChips,
   renderLaneOrbit,
@@ -3488,6 +4118,7 @@ export {
   renderSheetBody,
   renderSheetPeek,
   renderVoiceOrb,
+  renderVoiceSees,
   roleTint,
   sheetOpen,
   shortLabel,
