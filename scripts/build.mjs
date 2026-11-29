@@ -11,7 +11,7 @@ import { build } from 'esbuild'
 import { THEMES, THEME_NAMES } from '../src/themes.js'
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
-const CREDIT = 'Bundles thinking-orbs/engine (MIT, Jakub Antalik), ice-orb (MIT, Kevin Rajan) and the vector build of the jarvis orb (MIT, cyber1443).'
+const CREDIT = 'Bundles thinking-orbs/engine (MIT, Jakub Antalik), ice-orb (MIT, Kevin Rajan) and the vector build of the jarvis orb (MIT, thestack-ai).'
 mkdirSync('dist/adapters', { recursive: true })
 mkdirSync('dist/themes', { recursive: true })
 const common = { bundle: true, format: 'esm', platform: 'neutral', target: 'es2020', legalComments: 'inline' }
@@ -24,7 +24,7 @@ for (const name of ['thinking-orbs', 'ice-orb']) {
 // the core above stays dependency-free and carries only the vector build of the same orb.
 await build({
   ...common, minify: true, entryPoints: ['src/adapters/jarvis-orb.js'], outfile: 'dist/adapters/jarvis-orb.js',
-  banner: { js: `/*! lanes-kit ${pkg.version} adapters/jarvis-orb | MIT | Kevin Rajan. Bundles jarvis-ai-orb-web-animation's orb (MIT, cyber1443) and three (MIT, three.js authors). */` }
+  banner: { js: `/*! lanes-kit ${pkg.version} adapters/jarvis-orb | MIT | Kevin Rajan. Bundles TheStack-ai/jarvis-orb's orb (MIT, thestack-ai) and three (MIT, three.js authors). */` }
 })
 
 /** Theme tokens generated from the JS theme (one source of truth for colours and motion). */

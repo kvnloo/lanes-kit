@@ -607,7 +607,7 @@ export function renderLaneOrbit(view, t, o = {}) {
     frameMarks(view ?? {}, t, th, o, fx.landed) +
     tracks(lanes, layout, th) +
     (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : '') +
-    voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at }) +
+    voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at, fx: view?.fx, lanes }) +
     councilMarks(view ?? {}, t, th, o) +
     fx.under + planets + fx.over + '</svg>'
 }

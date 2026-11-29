@@ -224,39 +224,40 @@ const synth = {
 }
 
 /**
- * `jarvis`: a teal and cyan HUD on near-black, paired with the jarvis-orb adapter (the way `canvas` pairs with
- * ice-orb). Hairline cyan rules, mono readouts, sharp small radii, quick crisp motion. The orb keeps its own
- * palette; the theme's cyan is chosen to sit with it, never to recolour it.
+ * `jarvis`: black, with the Jarvis orb's own cyan, violet and mint as accents, paired with the jarvis-orb
+ * adapter (the way `canvas` pairs with ice-orb). Soft, unhurried motion (the orb eases; so do the lanes),
+ * pastel rules and readouts. Distinct from `synth`: no neon magenta, no grid, a true-black world. The orb keeps
+ * its own colours; the theme's are taken from it, never pushed onto it.
  */
 const jarvis = {
   ...talk,
   name: 'jarvis',
   label: 'Jarvis',
-  blurb: 'A cyan HUD on near-black: hairline rules, mono readouts, and the Jarvis particle orb as the voice.',
+  blurb: 'Black, with the Jarvis orb\'s cyan, violet and mint: soft pastel rules, unhurried motion, and the morphing iridescent orb as the voice.',
   orb: 'jarvis-orb',
-  jarvis: { palette: 'cyan' },
-  bg: '#02070d',
-  panel: '#061219',
-  fg: '#e4fbff',
-  muted: '#7fa9b6',
-  faint: '#0e2a36',
-  border: '#12475a',
-  accent: '#38f4ff',
-  ok: '#7fffee',
-  warn: '#ffcf6e',
-  bad: '#ff5d6c',
-  info: '#19a8ff',
-  lock: '#a99bff',
-  orbNear: '#eaffff',
-  orbFar: '#063952',
-  glow: { outer: '#38f4ff', inner: '#eaffff', a: 0.3 },
-  roles: { fast: '#7fffee', small: '#38f4ff', large: '#4fa8ff', council: '#a99bff', agent: '#ffcf6e' },
-  providers: { local: '#7fffee', anthropic: '#ffcf6e', openai: '#8fffc4', google: '#6cb8ff', groq: '#ffe08a', opencode: '#b8a8ff', multi: '#38f4ff' },
+  jarvis: { look: 'demo' },
+  bg: '#000000',
+  panel: '#07080c',
+  fg: '#eef6fb',
+  muted: '#8a97ab',
+  faint: '#151a24',
+  border: '#1f2633',
+  accent: '#4fd4ee',
+  ok: '#7fe8c8',
+  warn: '#ffb47a',
+  bad: '#ff6a5c',
+  info: '#5aa8ff',
+  lock: '#a48bff',
+  orbNear: '#e6f8ff',
+  orbFar: '#141a2c',
+  glow: { outer: '#4fd4ee', inner: '#a48bff', a: 0.22 },
+  roles: { fast: '#7fe8c8', small: '#4fd4ee', large: '#a48bff', council: '#5aa8ff', agent: '#ffb47a' },
+  providers: { local: '#7fe8c8', anthropic: '#ffb47a', openai: '#9ef0c6', google: '#6fb2ff', groq: '#ffd68a', opencode: '#c2b0ff', multi: '#4fd4ee' },
   planet: 'sphere',
   trackDash: '1 6',
   trailStyle: 'dots',
-  track: 0.5,
-  motion: { split: 1.1, decay: 7, freq: 8, trail: 7, trailDt: 0.05, pulse: 6, ease: 0.44 }
+  track: 0.42,
+  motion: { split: 1.3, decay: 7, freq: 5, trail: 8, trailDt: 0.055, pulse: 4, ease: 0.45 }
 }
 
 export const THEMES = { talk, canvas, dash, glass, terminal, paper, synth, jarvis }

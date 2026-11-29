@@ -1,7 +1,10 @@
 // Browser check for the jarvis-orb adapter's WebGL build (the unit tests cover the maths and the vector build in node):
-//   - the three.js scene is live and draws a lit orb for every state (not blank, bright core, transparent corners)
-//   - frame-exact: the same (state, t) gives the same bytes, in any order of asking, across an error/normal palette switch
-//   - the moods look different from each other, and t moves the orb; reduced motion holds still
+//   - the three.js scene (TheStack-ai/jarvis-orb's shader + bloom) is live and draws a lit orb for every state
+//     (not blank, an opaque body, transparent corners)
+//   - each of the orb's reactions shows in pixels: absorb (particles outside the body), pulse (redder), flash
+//     (bigger, cyan), violet shift (bluer-red mix), compact (smaller), split (sub-orbs outside the body)
+//   - frame-exact: the same (state, t, fx) gives the same bytes, in any order of asking, across reactions
+//   - t moves the orb (the noise is driven by t); reduced motion holds still
 //   - the demo and the 1080p film stage with ?orb=jarvis seek to identical pixels twice, with no page errors
 // Usage: node scripts/jarvis-check.mjs [outDir]   (env CHROMIUM=/path/to/chrome overrides the browser)
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -44,21 +47,47 @@ try {
       const g = c.getContext('2d'); g.drawImage(img, 0, 0)
       const d = g.getImageData(0, 0, c.width, c.height).data
       const at = (x, y) => { const i = (Math.floor(y * c.height) * c.width + Math.floor(x * c.width)) * 4; return d[i + 3] }
-      let lit = 0, sum = 0
-      for (let i = 0; i < d.length; i += 4) { if (d[i + 3] > 24) lit++; sum += (d[i] + d[i + 1] + d[i + 2]) * d[i + 3] }
-      return { w: c.width, lit: lit / (c.width * c.height), core: at(0.5, 0.5), corner: Math.max(at(0.02, 0.02), at(0.98, 0.02), at(0.02, 0.98), at(0.98, 0.98)), energy: sum / (d.length / 4) }
+      // body = alpha > 160 (the orb's 0.9 opacity); radius of the body as the sqrt of its area; light outside it
+      let lit = 0, sum = 0, body = 0, sr = 0, sg = 0, sb = 0, outside = 0
+      const R0 = c.width * (0.8 / 1.8) * 0.5 * 1.45 // well outside the resting blob (radius 0.8 of a 1.8 half-frame, +45%)
+      for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+        const i = (y * c.width + x) * 4
+        const a = d[i + 3]
+        if (a > 24) lit++
+        sum += (d[i] + d[i + 1] + d[i + 2]) * a
+        if (a > 160) { body++; sr += d[i]; sg += d[i + 1]; sb += d[i + 2] }
+        if (a > 40 && Math.hypot(x - c.width / 2, y - c.height / 2) > R0) outside++
+      }
+      return { w: c.width, lit: lit / (c.width * c.height), core: at(0.5, 0.5), corner: Math.max(at(0.02, 0.02), at(0.98, 0.02), at(0.02, 0.98), at(0.98, 0.98)), energy: sum / (d.length / 4), radius: Math.sqrt(body / Math.PI) / c.width, rgb: body ? [sr / body, sg / body, sb / body] : [0, 0, 0], outside }
     }
-    const r = { states: {}, ms: [] }
+    const r = { states: {}, ms: [], reactions: {} }
     for (const s of STATES) {
       const t0 = performance.now(); const m = frame(s, 6, { prev: 'idle', since: 1 }); r.ms.push(performance.now() - t0)
       const u = url(m)
       r.states[s] = u ? { ...(await pixels(u)), len: u.length, hash: u.slice(-64) } : null
     }
-    // frame-exact: twice, then in a scrambled order, then across the error tint
-    const a = url(frame('thinking', 4.25, { prev: 'idle', since: 2 }))
-    for (const t of [9, 0.1, 7, 3]) frame('verified', t, { prev: 'thinking', since: 1 })
+    // the reactions, each inside its window, against rest at the same t
+    const T = 6.6
+    const lanes = [{ id: 'a', since: 6 }, { id: 'b', since: 6.2 }, { id: 'c', since: 6.4 }]
+    const cases = {
+      rest: ['idle', {}],
+      absorb: ['idle', { fx: [{ kind: 'packet', at: 6.35 }] }],
+      pulse: ['idle', { fx: [{ kind: 'conflict', at: 5.2 }] }],
+      flash: ['idle', { fx: [{ kind: 'verify', at: 5.4 }] }],
+      search: ['thinking', { prev: 'idle', since: 3 }],
+      compact: ['idle', { fx: [{ kind: 'bump', at: 5.7 }] }],
+      split: ['dispatching', { prev: 'idle', since: 5.8, lanes }]
+    }
+    for (const [k, [s, o]] of Object.entries(cases)) {
+      const m = frame(s, T, o)
+      r.reactions[k] = { reaction: /data-orb-reaction="([^"]+)"/.exec(m)?.[1], ...(await pixels(url(m))) }
+    }
+    // frame-exact: twice, then in a scrambled order, across reactions and the error tint
+    const fx = [{ kind: 'packet', at: 3 }, { kind: 'verify', at: 3.8 }]
+    const a = url(frame('thinking', 4.25, { prev: 'idle', since: 2, fx, lanes }))
+    for (const t of [9, 0.1, 7, 3]) frame('verified', t, { prev: 'thinking', since: 1, fx })
     frame('error', 8, { prev: 'thinking', since: 1 })
-    const b = url(frame('thinking', 4.25, { prev: 'idle', since: 2 }))
+    const b = url(frame('thinking', 4.25, { prev: 'idle', since: 2, fx, lanes }))
     r.exact = a === b && a !== null
     r.moves = url(frame('thinking', 2)) !== url(frame('thinking', 2.5))
     r.reduceHolds = url(frame('thinking', 1, { reduce: true })) === url(frame('thinking', 8, { reduce: true }))
@@ -71,12 +100,18 @@ try {
   }, STATES)
   for (const s of STATES) {
     const p = report.states[s]
-    check(p && p.core > 100 && p.lit > 0.02 && p.corner < 8, `${s}: a lit orb with a bright core and clear corners ${JSON.stringify(p && { lit: +p.lit.toFixed(3), core: p.core, corner: p.corner })}`)
+    check(p && p.core > 160 && p.lit > 0.05 && p.corner < 8, `${s}: a lit orb with an opaque body and clear corners ${JSON.stringify(p && { lit: +p.lit.toFixed(3), core: p.core, corner: p.corner })}`)
   }
-  const idleE = report.states.idle.energy
-  check(report.states.thinking.energy > idleE, 'thinking is brighter than idle')
-  check(report.states.verified.energy > idleE, 'success is brighter than idle')
-  check(new Set(['idle', 'thinking', 'answered', 'barge-in', 'error'].map(s => report.states[s].hash)).size === 5, 'the moods and the error tone all draw differently')
+  check(new Set(['idle', 'thinking', 'speaking', 'error'].map(s => report.states[s].hash)).size === 4, 'rest, violet shift, speaking and the error overlay all draw differently')
+  const R = report.reactions
+  const fmt = k => JSON.stringify({ reaction: R[k].reaction, radius: +R[k].radius.toFixed(3), rgb: R[k].rgb.map(Math.round), outside: R[k].outside })
+  for (const k of ['absorb', 'pulse', 'flash', 'compact', 'split']) check(R[k].reaction === k, `the ${k} reaction is the one live ${fmt(k)}`)
+  check(R.absorb.outside > R.rest.outside + 20, `absorb: particles fly in from outside the body ${fmt('absorb')} vs ${fmt('rest')}`)
+  check(R.pulse.rgb[0] > R.rest.rgb[0] + 40 && R.pulse.rgb[2] < R.rest.rgb[2], `pulse: the body turns red / orange ${fmt('pulse')}`)
+  check(R.flash.radius > R.rest.radius * 1.05, `flash: the orb swells ${fmt('flash')}`)
+  check(R.search.rgb[0] > R.rest.rgb[0] + 15, `search: the violet shift adds red to the blue ${fmt('search')}`)
+  check(R.compact.radius < R.rest.radius * 0.8, `compact: the orb shrinks ${fmt('compact')}`)
+  check(R.split.outside > R.rest.outside + 200 && R.split.radius < R.rest.radius, `split: sub-orbs bud out while the orb shrinks ${fmt('split')}`)
   check(report.exact, 'frame-exact: the same (state, t) is the same bytes, in any order and across the error tint')
   check(report.moves, 't moves the orb')
   check(report.reduceHolds && report.reduceDiffersFromMotion, 'reduce holds one pose (the settled one)')

@@ -1,158 +1,219 @@
-// jarvis-orb adapter: the call-state -> mood mapping, the closed-form time model (determinism, continuity, seek
-// order independence), the pulse and voice throb, the error tone, reduced motion, the vector build's purity,
-// and the bundle contract (core dependency-free, adapter self-contained, original's licence carried).
+// jarvis-orb adapter (TheStack-ai/jarvis-orb): the event -> reaction mapping, the closed-form time model (determinism,
+// continuity, seek order independence, the filter matches the original's per-frame lerp), each reaction's targets,
+// the split, the particle burst, the voice breath, reduced motion, the vector build's purity and the bundle
+// contract (core dependency-free, adapter self-contained, original's licence carried).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 import { JARVIS_MOOD, ORB_STATES, THEMES, orbAdapters, renderLaneOrbit, renderVoiceOrb } from '../src/index.js'
-import { MOODS, MOOD_OF, PALETTES, PULSE_KICK, SPEAK, STATE_TARGETS, TAU_STATE, frameOf, isSpeaking, moodOf, tintedPalette } from '../src/adapters/jarvis-orb/mood.js'
+import { ENTRY_REACTION, FX_REACTION, LOOKS, MOOD_OF, ORIGINAL, REACTIONS, SPEAK, TAU, burstAt, eventsOf, frameOf, isSpeaking, moodOf, voiceLevel } from '../src/adapters/jarvis-orb/mood.js'
+import { snoise } from '../src/adapters/jarvis-orb/noise.js'
 import { jarvisVectorAdapter } from '../src/adapters/jarvis-orb/adapter.js'
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} vs ${b}`)
 const root = new URL('../', import.meta.url)
 
-test('call states map onto the four moods: idle, listening/thinking -> thinking, answered/verified -> success, barge-in/error -> alert', () => {
-  assert.equal(moodOf('idle'), 'idle')
-  for (const s of ['listening', 'thinking']) assert.equal(moodOf(s), 'thinking', s)
-  for (const s of ['answered', 'verified']) assert.equal(moodOf(s), 'success', s)
-  for (const s of ['barge-in', 'error']) assert.equal(moodOf(s), 'alert', s)
-  assert.equal(moodOf('speaking'), 'idle', 'speaking rests at idle and throbs')
-  assert.equal(moodOf('no-such-state'), 'idle')
+test('the README event table maps onto lanes-kit events', () => {
+  // memory saved -> a draft / evidence lands; contradiction -> conflict / correction;
+  // entity state changed -> verify / verdict; search -> escalate; context compressed -> epoch bump / council shelved
+  assert.equal(FX_REACTION.packet, 'absorb')
+  assert.equal(FX_REACTION.progress, 'absorb')
+  for (const k of ['conflict', 'correct']) assert.equal(FX_REACTION[k], 'pulse', k)
+  assert.equal(FX_REACTION.refused, undefined, 'a refused late write is the epoch ring\'s, not a contradiction')
+  for (const k of ['verify', 'verdict', 'council-verdict']) assert.equal(FX_REACTION[k], 'flash', k)
+  assert.equal(FX_REACTION.escalate, 'search')
+  assert.equal(FX_REACTION.bump, 'compact')
+  assert.equal(FX_REACTION['council-close'], 'compact')
+  assert.deepEqual(ENTRY_REACTION, { verified: 'flash', conflict: 'pulse', corrected: 'pulse', 'barge-in': 'compact' })
+  for (const r of [...Object.values(FX_REACTION), ...Object.values(ENTRY_REACTION)]) assert.ok(REACTIONS[r], r)
+})
+
+test('every kit state holds a mood: thinking and the lane work states shift violet, speaking breathes, error turns red', () => {
+  for (const s of [...ORB_STATES, 'speaking']) assert.ok(MOOD_OF[s], `${s} is mapped`)
+  for (const s of ['thinking', 'searching', 'dispatching', 'working', 'escalating', 'council']) assert.equal(moodOf(s), 'search', s)
+  assert.equal(moodOf('idle'), 'rest')
+  assert.equal(moodOf('speaking'), 'speak')
+  assert.equal(moodOf('answered'), 'speak')
+  assert.equal(moodOf('error'), 'error')
+  assert.equal(moodOf('no-such-state'), 'rest')
   assert.equal(JARVIS_MOOD, MOOD_OF)
+  close(frameOf('thinking', 30, { prev: 'idle', since: 1 }).violet, 1, 1e-6)
+  close(frameOf('error', 30, { prev: 'idle', since: 1 }).alertMix, 0.8, 1e-6)
 })
 
-test('every kit state is mapped to one of the orb\'s four moods, and all four are reachable', () => {
-  for (const s of [...ORB_STATES, 'speaking']) assert.ok(MOODS.includes(MOOD_OF[s]), `${s} is mapped`)
-  assert.deepEqual([...new Set(Object.values(MOOD_OF))].sort(), [...MOODS].sort())
-  assert.deepEqual([...MOODS].sort(), ['alert', 'idle', 'success', 'thinking'])
+test('the reactions keep the original\'s numbers (orb.js triggerAnimation)', () => {
+  assert.deepEqual(ORIGINAL.idle, { scale: 1.0, displacement: 0.08, glow: 0.3, alertMix: 0, bloom: 0.12 })
+  assert.deepEqual(REACTIONS.absorb.set, { glow: 0.8, displacement: 0.22, scale: 1.1, bloom: 0.25 })
+  assert.deepEqual(REACTIONS.pulse.set, { alertMix: 0.8, displacement: 0.28, glow: 0.7, bloom: 0.3, scale: 1.05 })
+  assert.deepEqual(REACTIONS.flash.set, { scale: 1.15, displacement: 0.25, glow: 0.7, bloom: 0.2, flash: 1 })
+  assert.deepEqual(REACTIONS.search.set, { violet: 1, scale: 0.9, glow: 0.7, displacement: 0.18, bloom: 0.2 })
+  assert.deepEqual(REACTIONS.compact.set, { scale: 0.45, glow: 0.9, displacement: 0.03, bloom: 0.3 })
+  assert.equal(REACTIONS.absorb.dur, 3.0)
+  assert.equal(REACTIONS.pulse.dur, 3.5)
+  assert.equal(ORIGINAL.colors.color1, 0x4a9ebf)
+  assert.equal(ORIGINAL.colors.alert, 0xcc4466)
+  assert.equal(LOOKS.v3.restDisplacement, 0.08)
+  close(TAU, -1 / (60 * Math.log(0.97)))
 })
 
-test('the moods keep the original\'s numbers (cyber1443/jarvis-ai-orb-web-animation STATE_TARGETS)', () => {
-  assert.deepEqual(STATE_TARGETS.idle, { energy: 0.72, rotationSpeed: 0.48, particleSpeed: 0.55, shellRadius: 1.0, ringSpread: 0.88, filamentOpacity: 0.34, coreScale: 0.92, bloom: 0.55 })
-  assert.deepEqual(STATE_TARGETS.thinking, { energy: 1.08, rotationSpeed: 1.35, particleSpeed: 1.24, shellRadius: 1.06, ringSpread: 1.06, filamentOpacity: 0.5, coreScale: 1.05, bloom: 0.82 })
-  assert.deepEqual(STATE_TARGETS.success, { energy: 1.24, rotationSpeed: 0.82, particleSpeed: 1.08, shellRadius: 1.12, ringSpread: 1.16, filamentOpacity: 0.64, coreScale: 1.18, bloom: 1.0 })
-  assert.deepEqual(STATE_TARGETS.alert, { energy: 0.94, rotationSpeed: 0.92, particleSpeed: 0.92, shellRadius: 1.04, ringSpread: 0.98, filamentOpacity: 0.46, coreScale: 1.0, bloom: 0.74 })
-  assert.equal(PALETTES.cyan.primary, 0x38f4ff)
-  assert.deepEqual(PULSE_KICK, { idle: 0.2, thinking: 0.62, alert: 0.88, success: 1.25 })
+test('the closed form equals the original\'s per-frame lerp (3% per 60 fps frame), event after event', () => {
+  const fx = [{ kind: 'packet', at: 1 }, { kind: 'conflict', at: 2.2 }, { kind: 'verify', at: 6 }]
+  const o = { fx, prev: 'idle', since: 0.5 }
+  // replay the original's loop: targets set by the latest event, reset to idle when its timer runs out
+  const targetAt = u => {
+    const evs = fx.filter(f => f.at <= u)
+    const last = evs.at(-1)
+    const r = last && u < last.at + REACTIONS[FX_REACTION[last.kind]].dur ? REACTIONS[FX_REACTION[last.kind]].set : {}
+    return { ...ORIGINAL.idle, ...r }
+  }
+  const v = { ...ORIGINAL.idle }
+  const dt = 1 / 600 // a fine step of the same filter
+  for (let u = 0; u < 9; u += dt) {
+    const T = targetAt(u)
+    for (const c of ['displacement', 'glow', 'alertMix', 'bloom']) v[c] += (T[c] - v[c]) * (1 - Math.exp(-dt / TAU))
+  }
+  const f = frameOf('idle', 9, o)
+  for (const c of ['displacement', 'glow', 'alertMix', 'bloom']) close(f[c], v[c], 2e-3)
 })
 
 test('frameOf is pure: the same arguments give the same frame, in any order of asking', () => {
-  const o = { prev: 'thinking', since: 2, ease: 0.44 }
-  const direct = frameOf('answered', 5.3, o)
-  for (const t of [0, 1.7, 2.1, 9, 3.3, 5.3]) frameOf('answered', t, o) // asking elsewhere first changes nothing
-  assert.deepEqual(frameOf('answered', 5.3, o), direct)
-  assert.deepEqual(frameOf('answered', 5.3, { ...o }), direct)
+  const o = { prev: 'thinking', since: 2, fx: [{ kind: 'packet', at: 3 }, { kind: 'verify', at: 4.5 }], lanes: [{ id: 'a', since: 1 }] }
+  const direct = frameOf('verified', 5.3, o)
+  for (const t of [0, 1.7, 2.1, 9, 3.3, 5.3]) frameOf('verified', t, o)
+  assert.deepEqual(frameOf('verified', 5.3, o), direct)
+  assert.deepEqual(frameOf('verified', 5.3, structuredClone(o)), direct)
 })
 
-test('a change eases from the previous mood to the new one and stays continuous (no cut, no jump in the phase)', () => {
-  const o = { prev: 'idle', since: 3, ease: 0.44 }
-  const before = frameOf('thinking', 3 - 1e-6, o)
-  const at = frameOf('thinking', 3, o)
-  for (const c of Object.keys(STATE_TARGETS.idle)) { close(before[c], STATE_TARGETS.idle[c], 1e-6); close(at[c], STATE_TARGETS.idle[c], 1e-9) }
-  close(before.rs, at.rs, 1e-4)
-  close(before.ps, at.ps, 1e-4)
-  // one time constant in, 63% of the way; long after, settled on the target
-  const tau = frameOf('thinking', 3 + TAU_STATE, o)
-  close(tau.rotationSpeed, STATE_TARGETS.idle.rotationSpeed + (STATE_TARGETS.thinking.rotationSpeed - STATE_TARGETS.idle.rotationSpeed) * (1 - Math.exp(-1)), 1e-9)
-  const late = frameOf('thinking', 3 + 10, o)
-  for (const c of Object.keys(STATE_TARGETS.thinking)) close(late[c], STATE_TARGETS.thinking[c], 1e-6)
-  assert.equal(late.settled, true)
-  // monotonic approach, and the phase never runs backwards
-  let last = -Infinity
-  let lastRs = -Infinity
-  for (let t = 3; t < 5; t += 0.05) {
-    const f = frameOf('thinking', t, o)
-    assert.ok(f.rotationSpeed >= last - 1e-12)
-    assert.ok(f.rs >= lastRs)
-    last = f.rotationSpeed
-    lastRs = f.rs
+test('a change eases (no cut): every channel is continuous across an event and across a state change', () => {
+  const o = { prev: 'idle', since: 3, fx: [{ kind: 'conflict', at: 4 }, { kind: 'bump', at: 6 }] }
+  for (const at of [3, 4, 4 + REACTIONS.pulse.dur, 6, 6 + REACTIONS.compact.dur]) {
+    const a = frameOf('thinking', at - 1e-5, o)
+    const b = frameOf('thinking', at + 1e-5, o)
+    for (const c of ['scale', 'displacement', 'glow', 'alertMix', 'bloom', 'violet', 'flash']) close(a[c], b[c], 1e-3)
   }
+  // the noise is driven by t: the frame time is t itself
+  assert.equal(frameOf('idle', 7.25).t, 7.25)
 })
 
-test('the phase is the integral of the eased speed (no per-frame state): numerical check', () => {
-  const o = { prev: 'idle', since: 1, ease: 0.44 }
-  let rs = frameOf('thinking', 0, o).rs
-  const dt = 0.001
-  for (let t = 0; t < 4; t += dt) rs += frameOf('thinking', t + dt / 2, o).rotationSpeed * dt
-  close(frameOf('thinking', 4, o).rs, rs, 2e-3)
+test('each reaction moves its own channel: absorb swells, pulse reddens, flash goes cyan and big, compact shrinks then expands', () => {
+  const at = 2
+  const f = (kind, dt) => frameOf('idle', at + dt, { fx: [{ kind, at }] })
+  const rest = frameOf('idle', 20)
+  assert.ok(f('packet', 1).scale > rest.scale + 0.05 && f('packet', 1).glow > 0.6)
+  assert.ok(f('packet', 1).burst, 'a burst of particles flies in')
+  assert.ok(f('conflict', 1.2).alertMix > 0.6)
+  assert.ok(f('verify', 1).flash > 0.8 && f('verify', 1).scale > 1.1)
+  const shrunk = f('bump', REACTIONS.compact.dur)
+  assert.ok(shrunk.scale < 0.75 && shrunk.glow > 0.7, 'shrinks and brightens')
+  assert.ok(f('bump', REACTIONS.compact.dur + 3).scale > 0.95, 'then expands back')
+  assert.ok(frameOf('thinking', 6, { prev: 'idle', since: 2 }).violet > 0.99, 'searching shifts violet')
+  assert.equal(f('verify', 1).reaction, 'flash')
+  assert.equal(frameOf('idle', 3, { fx: [{ kind: 'think', at: 2 }] }).reaction, null, 'unmapped fx do nothing')
 })
 
-test('a state change kicks the pulse as the original does, then it decays; speaking throbs between its bounds', () => {
-  const o = { prev: 'idle', since: 2, ease: 0.44 }
-  close(frameOf('thinking', 2, o).pulse, PULSE_KICK.thinking, 1e-9)
-  close(frameOf('answered', 2, { ...o, prev: 'thinking' }).pulse, PULSE_KICK.success, 1e-9)
-  assert.ok(frameOf('thinking', 2.5, o).pulse < frameOf('thinking', 2.1, o).pulse)
-  assert.ok(frameOf('thinking', 9, o).pulse < 0.01)
+test('latest wins, as in the original: a new event cuts the previous one short', () => {
+  const o = { fx: [{ kind: 'conflict', at: 1 }, { kind: 'verify', at: 1.5 }] }
+  assert.equal(frameOf('idle', 2, o).reaction, 'flash')
+  assert.ok(frameOf('idle', 5, o).alertMix < frameOf('idle', 5, { fx: [{ kind: 'conflict', at: 1 }] }).alertMix)
+})
+
+test('lanes spinning up split the orb: one split per dispatch, sub-orbs bud out and hand over to the planets', () => {
+  const lanes = [{ id: 'a', since: 4.2 }, { id: 'b', since: 4.55 }, { id: 'c', since: 4.9 }, { id: 'd', since: 12 }]
+  const ev = eventsOf('thinking', 13, { lanes }).filter(e => e.r === 'split')
+  assert.equal(ev.length, 2, 'two dispatches')
+  assert.equal(ev[0].n, 3)
+  const mid = frameOf('dispatching', 5, { lanes })
+  assert.equal(mid.subs.length, 3)
+  assert.ok(mid.scale < 0.95, 'the orb shrinks while it splits')
+  assert.equal(frameOf('dispatching', 4.1, { lanes }).subs.length, 0)
+  assert.equal(frameOf('thinking', 4.2 + REACTIONS.split.dur + 0.7, { lanes }).subs.length, 0, 'brief: gone once the planets are out')
+})
+
+test('the burst follows the original\'s damped inward flight and is absorbed at the surface', () => {
+  const b0 = burstAt({ age: 0, seed: 1 })
+  assert.equal(b0.length, 50)
+  for (const [x, y, z] of b0) { const r = Math.hypot(x, y, z); assert.ok(r >= 1.8 - 1e-9 && r <= 2.4 + 1e-9) }
+  const later = burstAt({ age: 0.2, seed: 1 })
+  assert.ok(Math.hypot(...later[0].slice(0, 3)) < Math.hypot(...b0[0].slice(0, 3)), 'flies inward')
+  assert.ok(burstAt({ age: 1.5, seed: 1 }).every(p => p[3] === 0), 'absorbed, not out the far side')
+  assert.deepEqual(burstAt({ age: 0.3, seed: 9 }), burstAt({ age: 0.3, seed: 9 }))
+})
+
+test('speaking breathes with a smoothed level (never raw loudness), eased in and out', () => {
   assert.equal(isSpeaking('speaking'), true)
-  assert.equal(frameOf('thinking', 30, { prev: 'idle', since: 1 }).pulse < 0.01, true, 'no voice throb outside speaking')
-  const beats = []
-  for (let t = 10; t < 11; t += 0.01) beats.push(frameOf('speaking', t, { prev: 'thinking', since: 1 }).pulse)
-  assert.ok(Math.min(...beats) >= SPEAK.lo - 1e-9 && Math.max(...beats) <= SPEAK.hi + 1e-9)
-  assert.ok(Math.max(...beats) - Math.min(...beats) > 0.3, 'it actually throbs')
-  // eased in and out, not cut
-  assert.ok(frameOf('speaking', 1.0, { prev: 'thinking', since: 1 }).pulse < PULSE_KICK.idle + 1e-9 + 0.0)
-  assert.ok(frameOf('idle', 5 + 0.2, { prev: 'speaking', since: 5 }).pulse > 0, 'still throbbing as it fades')
+  const lv = []
+  for (let t = 0; t < 10; t += 1 / 60) lv.push(voiceLevel(t))
+  assert.ok(Math.min(...lv) >= 0 && Math.max(...lv) <= 1)
+  const maxStep = Math.max(...lv.slice(1).map((v, i) => Math.abs(v - lv[i])))
+  assert.ok(maxStep < 0.08, `smooth: at most ${maxStep.toFixed(3)} per frame`)
+  const quiet = frameOf('idle', 10).displacement
+  let loud = 0
+  for (let t = 10; t < 13; t += 0.05) loud = Math.max(loud, frameOf('speaking', t, { prev: 'thinking', since: 2 }).displacement)
+  assert.ok(loud > quiet + 0.03, `the surface livens while it talks (${loud.toFixed(3)} vs ${quiet.toFixed(3)})`)
+  close(frameOf('speaking', 2, { prev: 'thinking', since: 2 }).speak, 0)
+  assert.ok(frameOf('idle', 5.2, { prev: 'speaking', since: 5 }).speak > 0, 'fades out, not cut')
+  close(frameOf('speaking', 10, { prev: 'idle', since: 1, level: 0.5 }).level, 0.5)
+  assert.ok(SPEAK.displacement > 0)
 })
 
-test('the error state tints the orb toward the theme\'s bad tone, eased, and back', () => {
-  const o = { prev: 'thinking', since: 4, ease: 0.44 }
-  assert.equal(frameOf('error', 4, o).tint, 0)
-  const mid = frameOf('error', 4.22, o).tint
-  assert.ok(mid > 0 && mid < 1)
-  assert.equal(frameOf('error', 6, o).tint, 1)
-  assert.equal(frameOf('idle', 6, { prev: 'error', since: 4, ease: 0.44 }).tint, 0)
-  assert.equal(frameOf('barge-in', 6, o).tint, 0, 'alert without the error tone keeps the orb\'s own cyan')
-  assert.deepEqual(tintedPalette(PALETTES.cyan, '#ff5d6c', 0), PALETTES.cyan)
-  assert.equal(tintedPalette(PALETTES.cyan, '#ff5d6c', 1).primary, 0xff5d6c)
-})
-
-test('reduced motion: one settled pose, independent of t, no pulse', () => {
+test('reduced motion: one settled pose, independent of t and of events, no particles or sub-orbs', () => {
+  const fx = [{ kind: 'packet', at: 0.9 }]
+  const lanes = [{ id: 'a', since: 0.8 }]
   for (const s of ['idle', 'thinking', 'speaking', 'verified', 'error']) {
-    const a = frameOf(s, 1, { reduce: true, prev: 'idle', since: 0.5 })
+    const a = frameOf(s, 1, { reduce: true, prev: 'idle', since: 0.5, fx, lanes })
     assert.deepEqual(a, frameOf(s, 77, { reduce: true, prev: 'thinking', since: 60 }), s)
-    assert.equal(a.pulse, 0)
+    assert.equal(a.burst, null)
+    assert.deepEqual(a.subs, [])
   }
 })
 
-test('jarvis theme pairs with the jarvis-orb adapter, which is registered in the core as the vector build', () => {
+test('the JS noise is the shader\'s simplex noise (bounded, smooth, deterministic)', () => {
+  let lo = Infinity, hi = -Infinity
+  for (let i = 0; i < 2000; i++) { const v = snoise(i * 0.137, i * 0.071, i * 0.043); lo = Math.min(lo, v); hi = Math.max(hi, v) }
+  assert.ok(lo >= -1.01 && hi <= 1.01 && hi - lo > 1.2, `${lo} ${hi}`)
+  close(snoise(0.3, 0.4, 0.5), snoise(0.3, 0.4, 0.5))
+  close(snoise(1.2, -0.7, 2.25), snoise(1.2 + 1e-6, -0.7, 2.25), 1e-4)
+  // exact multiples of 1/7 are where float32 and float64 floors disagree; the GPU's rounding is used
+  for (let i = 0; i < 300; i++) { const v = snoise(-i * 0.37, i * 0.29, -i * 0.11); assert.ok(Math.abs(v) <= 1.01, `${i}: ${v}`) }
+})
+
+test('jarvis theme pairs with the jarvis-orb adapter, registered in the core as the vector build', () => {
   assert.equal(THEMES.jarvis.orb, 'jarvis-orb')
   assert.equal(orbAdapters['jarvis-orb'], jarvisVectorAdapter)
   const svg = renderVoiceOrb('thinking', 2, { theme: 'jarvis', size: 84 })
-  assert.match(svg, /data-orb="thinking" data-orb-mode="jarvis-thinking" data-orb-mood="thinking"/)
+  assert.match(svg, /data-orb="thinking" data-orb-mode="jarvis-search" data-orb-mood="search"/)
   assert.equal(svg, renderVoiceOrb('thinking', 2, { orb: 'jarvis-orb', theme: 'jarvis', size: 84 }))
-  assert.match(renderVoiceOrb('speaking', 2, { theme: 'jarvis' }), /data-orb-mode="jarvis-idle-speaking"/)
+  assert.match(renderVoiceOrb('speaking', 2, { theme: 'jarvis' }), /data-orb-mode="jarvis-speak"/)
 })
 
-test('the orb draws with its own palette whatever the theme: the layer does not restyle it', () => {
-  const cyan = '#38f4ff'
-  for (const theme of ['talk', 'dash', 'paper', 'synth', 'jarvis']) assert.match(renderVoiceOrb('idle', 3, { orb: 'jarvis-orb', theme }), new RegExp(cyan), theme)
+test('the orb draws in its own colours whatever the theme: the layer does not restyle it', () => {
+  const a = renderVoiceOrb('idle', 3, { orb: 'jarvis-orb', theme: 'talk' })
+  for (const theme of ['dash', 'paper', 'synth', 'jarvis']) assert.equal(renderVoiceOrb('idle', 3, { orb: 'jarvis-orb', theme }), a, theme)
 })
 
-test('renderVoiceOrb (jarvis) is pure and moves with t; reduced motion holds one frame', () => {
+test('renderVoiceOrb (jarvis) is pure and moves with t; reduced motion holds one frame; seek order does not matter', () => {
   for (const s of ['idle', 'listening', 'thinking', 'speaking', 'answered', 'verified', 'barge-in', 'error']) {
     assert.equal(renderVoiceOrb(s, 2.5, { theme: 'jarvis' }), renderVoiceOrb(s, 2.5, { theme: 'jarvis' }), s)
   }
   assert.notEqual(renderVoiceOrb('thinking', 1, { theme: 'jarvis' }), renderVoiceOrb('thinking', 1.5, { theme: 'jarvis' }))
   assert.equal(renderVoiceOrb('thinking', 1, { theme: 'jarvis', reduce: true }), renderVoiceOrb('thinking', 7, { theme: 'jarvis', reduce: true }))
-  // seek order does not matter: the film can ask for frame 90 before frame 3
   const late = renderVoiceOrb('thinking', 9, { theme: 'jarvis', prev: 'idle', since: 2 })
   renderVoiceOrb('thinking', 3, { theme: 'jarvis', prev: 'idle', since: 2 })
   assert.equal(renderVoiceOrb('thinking', 9, { theme: 'jarvis', prev: 'idle', since: 2 }), late)
 })
 
-test('error is drawn in the theme\'s bad tone; the other states are not', () => {
-  const th = THEMES.jarvis
-  const err = renderVoiceOrb('error', 5, { theme: 'jarvis', prev: 'thinking', since: 1 })
-  assert.ok(err.includes(th.bad), 'the error orb carries the bad tone')
-  assert.ok(!renderVoiceOrb('verified', 5, { theme: 'jarvis' }).includes(th.bad))
-})
-
-test('the orb sits inside the lane orbit unchanged by the lanes (the layer adds lanes around it)', () => {
-  const view = { call: { state: 'thinking', prev: 'listening', at: 1 }, lanes: [{ id: 'a', role: 'fast', state: 'thinking', since: 0.5 }], fx: [] }
-  const svg = renderLaneOrbit(view, 3, { theme: 'jarvis' })
-  assert.match(svg, /data-orb-mood="thinking"/)
-  assert.match(svg, /lk-planet|<circle/)
+test('inside the lane orbit the orb reacts to the board: a landed draft absorbs, a verify flashes, the lanes split it', () => {
+  const lanes = [{ id: 'a', role: 'fast', state: 'thinking', since: 0.5 }]
+  const view = (fx, state = 'thinking') => ({ call: { state, prev: 'listening', at: 0.2 }, lanes, fx, epoch: 0 })
+  assert.match(renderLaneOrbit(view([]), 1.0, { theme: 'jarvis' }), /data-orb-reaction="split"/)
+  assert.match(renderLaneOrbit(view([{ kind: 'packet', at: 3, lane: 'a' }]), 3.4, { theme: 'jarvis' }), /data-orb-reaction="absorb"/)
+  assert.match(renderLaneOrbit(view([{ kind: 'verify', at: 3, lane: 'a', target: 'a' }]), 3.4, { theme: 'jarvis' }), /data-orb-reaction="flash"/)
+  assert.match(renderLaneOrbit(view([{ kind: 'bump', at: 3, epoch: 1, from: 0 }]), 3.4, { theme: 'jarvis' }), /data-orb-reaction="compact"/)
+  assert.match(renderLaneOrbit(view([]), 3, { theme: 'jarvis' }), /lk-planet|<circle/)
+  // other orb families ignore the board events: unchanged by them
+  const plain = v => renderLaneOrbit(v, 3.4, { theme: 'talk' })
+  assert.equal(plain(view([{ kind: 'verify', at: 3, lane: 'a', target: 'a' }])).includes('data-orb-reaction'), false)
 })
 
 test('dist: the core carries no three.js; the jarvis adapter bundle is self-contained and carries the original\'s licence', () => {
@@ -161,9 +222,11 @@ test('dist: the core carries no three.js; the jarvis adapter bundle is self-cont
   const adapter = readFileSync(new URL('dist/adapters/jarvis-orb.js', root), 'utf8')
   assert.ok(!/^import\s.*from\s*["']three["']/m.test(adapter), 'three is inlined')
   assert.match(adapter, /WebGLRenderer/)
-  assert.match(adapter, /Copyright \(c\) 2026 cyber1443/)
+  assert.match(adapter, /UnrealBloomPass|luminosityThreshold/, 'the bloom pass is bundled')
+  assert.match(adapter, /Copyright \(c\) 2026 thestack-ai/)
   assert.match(adapter, /Permission is hereby granted/)
-  assert.match(readFileSync(new URL('src/adapters/jarvis-orb/LICENSE', root), 'utf8'), /Copyright \(c\) 2026 cyber1443/)
+  assert.match(readFileSync(new URL('src/adapters/jarvis-orb/LICENSE', root), 'utf8'), /Copyright \(c\) 2026 thestack-ai/)
+  for (const f of ['dist/adapters/jarvis-orb.js', 'dist/lanes-kit.js', 'README.md']) assert.match(readFileSync(new URL(f, root), 'utf8'), /thestack-ai/i, `${f} credits the orb`)
   const pkg = JSON.parse(readFileSync(new URL('package.json', root)))
   assert.equal(pkg.exports['./adapters/jarvis-orb'], './dist/adapters/jarvis-orb.js')
   assert.ok(!pkg.dependencies.three, 'three is not a runtime dependency of the core')

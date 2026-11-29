@@ -16,8 +16,9 @@ export const ORB_STATES = Object.freeze(Object.keys(ORB_MODE))
  * @property {string} name
  * @property {string} ethos one line: what the base library is, which the layer must not change
  * @property {(state:string) => string} modeOf the library's own name for what a call state shows
- * @property {(state:string, t:number, o:{cx:number, cy:number, size:number, theme:object, reduce?:boolean, prev?:string, since?:number}) => string} marks
- *   pure SVG markup centred at (cx, cy), `size` px across; `prev`/`since` = the state it is changing from and when
+ * @property {(state:string, t:number, o:{cx:number, cy:number, size:number, theme:object, reduce?:boolean, prev?:string, since?:number, fx?:object[], lanes?:object[]}) => string} marks
+ *   pure SVG markup centred at (cx, cy), `size` px across; `prev`/`since` = the state it is changing from and when;
+ *   `fx`/`lanes` = the board's events and the lanes (inside a LaneOrbit), for orbs that react to them (jarvis-orb)
  * @property {(size:number, theme:object) => number} pad room a standalone frame leaves around the orb for glows
  * @property {(el:Element, o:object) => {setState(s:string):void, seek(t:number|null):void, destroy():void}} [mount]
  *   optional native mount for libraries that draw to canvas / WebGL themselves
