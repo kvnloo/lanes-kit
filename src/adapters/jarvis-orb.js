@@ -68,11 +68,11 @@ function sceneFor(px, half) {
   return scenes.get(key)
 }
 
-function webglFrame(f, look, L, half, subs) {
+function webglFrame(f, look, L, half, subs, lobes = []) {
   if (!webglAvailable()) return null
   const px = Math.max(256, Math.min(MAX_PX, Math.round((L * TEXTURE_PER_UNIT) / 16) * 16))
   try {
-    return sceneFor(px, half).draw(f, look, subs).toDataURL(ENCODING.type)
+    return sceneFor(px, half).draw(f, look, subs, lobes).toDataURL(ENCODING.type)
   } catch {
     gl = false // context lost or refused: stay on vectors
     return null

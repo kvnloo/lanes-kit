@@ -297,7 +297,15 @@ function lastAge(fx, t, match, win = 4) {
  * is (the same orbit maths as every theme, user units around the orb centre), how visible, its role tint, its state
  * and the board events that touch it, and its wake (where it was, as the comet tail would be). Pure.
  */
-function planetInfo(view, lane, s, lanes, t, th, o, st, tug, i) {
+function entryTheta(lane, lanes, m) {
+  const at = lane.since + ENTRY_DT
+  const before = lanes.filter(l => l.since != null && (l.since < lane.since || l === lane))
+  return orbitLayout(before, at, false, at, m).find(p => p.id === lane.id)?.theta ?? 0
+}
+/** Seconds after its spin-up at which a lane's orbit angle counts as where it enters its ring. */
+const ENTRY_DT = 0.9
+
+function planetInfo(view, lane, s, lanes, t, th, o, st, tug, i, raw = s.split) {
   const fx = view.fx ?? []
   const m = th.motion
   const stalled = (lane.hold ?? []).some(([h0, h1]) => st >= h0 && (h1 == null || st < h1))
@@ -313,6 +321,12 @@ function planetInfo(view, lane, s, lanes, t, th, o, st, tug, i) {
     x: s.x + (tug?.x ?? 0), y: s.y + (tug?.y ?? 0), split: s.split, a: clamp01(s.split * 1.6),
     t: st, state: lane.state ?? 'idle', prevState: lane.prevState ?? null, stateAt: lane.stateAt ?? null,
     born: lane.since != null ? st - lane.since : null, retiring: lane.retiredAt != null && st >= lane.retiredAt,
+    // for adapters that animate their own births (jarvis-orb's clay): the ring (seat-scaled), the orbit angle now,
+    // the lap speed, the spin-up / retire clocks and the orbit angle the lane enters at (fixed once it spins up:
+    // only it and the lanes before it count)
+    ring: s.r * (raw > 1e-9 ? Math.min(1, s.split / raw) : 1), theta: s.theta, omega: s.parked || stalled || o.orbitT != null ? 0 : angularSpeed(lane.role),
+    since: lane.since ?? null, retireAge: lane.retiredAt != null && st >= lane.retiredAt ? st - lane.retiredAt : null,
+    entry: lane.since != null ? entryTheta(lane, lanes, m) : s.theta, tug: [tug?.x ?? 0, tug?.y ?? 0],
     parked: Boolean(s.parked), away: Boolean(lane.away), blocked: lane.state === 'blocked', stalled,
     conflict: o.reduce ? 0 : conflictK(fx, lane.id, st),
     ages: o.reduce ? {} : {
@@ -666,7 +680,7 @@ export function renderLaneOrbit(view, t, o = {}) {
   const seated = councilOpen(view ?? {}, t, o)
   const seat = (l, i) => (l.role === 'council' && seated > 0 ? { ...layout[i], split: layout[i].split * (1 - seated) } : layout[i])
   const planets = lanes.map((l, i) => (subOrbs ? planetHit(l, seat(l, i), th, fx.tug.get(l.id)) : planetMarks(l, seat(l, i), lanes, ot, th, o, t, fx.tug.get(l.id)))).join('')
-  const planetData = subOrbs ? lanes.map((l, i) => planetInfo(view ?? {}, l, seat(l, i), lanes, ot, th, o, t, fx.tug.get(l.id), i)) : undefined
+  const planetData = subOrbs ? lanes.map((l, i) => planetInfo(view ?? {}, l, seat(l, i), lanes, ot, th, o, t, fx.tug.get(l.id), i, layout[i].split)) : undefined
   const vh = o.compact ? VIEW : VIEW_H
   const h = Math.round((size * vh) / VIEW)
   return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes.length} lane${lanes.length === 1 ? '' : 's'}">` +
