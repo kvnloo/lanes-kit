@@ -111,6 +111,21 @@ The terminal theme gets a compact TUI version (square chips, a tree feed, a box-
 `panel.sheet(open, laneId?)` drives the sheet from code. In the demo, `?ui=12:history,15:close` scripts it
 on the scenario clock, which keeps phone captures frame-exact.
 
+## Context board (board v2, design preview)
+
+An opt-in alternative to the full blackboard feed: an ephemeral board of the few conclusions that matter,
+one card per question slot. Drafts stay in the lane chips; agreement adds backer dots, never cards; at most
+4 cards on the phone and 5 on desktop, ranked; NEEDS YOU (pinned across topics until answered) / CONCLUSION
+/ OPEN / CHANGED kinds; heard-tracking so the voice says only what is new and interrupts only for a
+correction to something already heard (the corrected claim re-earns its backers); topics shelve to an
+Earlier row; the board is discarded at call end unless kept ("keep that" keeps the current topic). On
+desktop the orb leads with the board under it, the rail shows lane state only, and the "What the voice
+sees" panel starts closed (`dev: true` opens it). Slotting in Talk will start as simple deterministic rules
+in the blackboard code, with a small model editor step later. `mountLanesPanel(el, { board: 'v2' })` with a view that has
+`context: contextTimeline(events)`; `readContext(state)` is the compact shape the voice reads. Demo:
+`demo/?scenario=context-board` (add `&board=v1` for the same call on the classic feed). Design and data
+model: [docs/context-board.md](docs/context-board.md). v1 stays the default.
+
 ## Orb adapters: a layer, not a replacement
 
 lanes-kit is a **layer**. It adds lanes, the blackboard, the council and their motion around an existing

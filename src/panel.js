@@ -3,6 +3,7 @@
 // -> HTML string. The mount helper updates its regions separately so the orbit can redraw every frame
 // without touching the rows.
 import { renderBlackboardFeed } from './feedView.js'
+import { renderContextBoard, renderVoiceSees } from './contextView.js'
 import { clamp01, esc, io, n2 } from './math.js'
 import { renderLaneOrbit } from './orbit.js'
 import { renderPhonePanel } from './phone.js'
@@ -41,11 +42,16 @@ export function renderCallLine(view, t, o = {}) {
 export function panelParts(view, t, o = {}) {
   const th = theme(o.theme)
   const opts = { ...o, theme: th }
+  const v2 = o.board === 'v2' && view?.context
+  // Board v2 (wide): the rail shows each lane's state only (no answer quotes; drafts live in the lanes,
+  // conclusions on the board), and notes from before the current topic clear.
+  const railOpts = v2 ? { ...opts, noQuotes: true, topicAt: view.context.at(t).topics.at(-1)?.at ?? null } : opts
   return {
     orbit: renderLaneOrbit(view, t, opts),
     call: renderCallLine(view, t, opts),
-    rail: renderLaneRail(view, t, opts),
-    feed: view?.feed ? renderBlackboardFeed(view.feed, t, { ...opts, lanes: view.lanes }) : ''
+    // v2: the 'What the voice sees' panel sits under the rail, so the board stays under the orb.
+    rail: renderLaneRail(view, t, railOpts) + (v2 ? renderVoiceSees(view.context.at(t), t, { ...opts, tl: view.context }) : ''),
+    feed: v2 ? renderContextBoard(view, t, { ...opts, wide: true, noDev: true }) : view?.feed ? renderBlackboardFeed(view.feed, t, { ...opts, lanes: view.lanes }) : ''
   }
 }
 
@@ -58,7 +64,8 @@ export function panelParts(view, t, o = {}) {
 export function renderLanesPanel(view, t, o = {}) {
   if (o.layout === 'phone') return renderPhonePanel(view, t, o)
   const p = panelParts(view, t, o)
-  return `<div class="lk-root lk-panel" data-lk-theme="${theme(o.theme).name}">` +
+  const v2 = o.board === 'v2' && view?.context ? ' data-lk-board="v2" data-lk-layout="wide"' : ''
+  return `<div class="lk-root lk-panel" data-lk-theme="${theme(o.theme).name}"${v2}>` +
     `<div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host">${p.orbit}</div><div class="lk-call-host">${p.call}</div></div>` +
     `<div class="lk-rail-host">${p.rail}</div><div class="lk-feed-host">${p.feed}</div></div></div>`
 }
