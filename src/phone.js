@@ -271,7 +271,7 @@ export function renderKnowFeed(feed, t, o = {}) {
     const k = o.reduce ? 1 : eo(clamp01((t - r.bump.at) / ease))
     const bits = [r.stale ? `${r.stale} cancelled` : '', r.refused ? `${r.refused} refused` : ''].filter(Boolean).join(' · ')
     // Nothing from the new epoch yet: say the lanes are on it instead of leaving a hole.
-    const grow = k < 1 ? `;max-height:${(k * 40).toFixed(1)}px;overflow:hidden` : ''
+    const grow = k < 1 ? `;max-height:${(k * 40).toFixed(1)}px;overflow:hidden;margin-top:${(k * 11).toFixed(1)}px` : ''
     const wait = r === rows[0] && !o.reduce ? `<li class="lk-know-wait" style="opacity:${n2(k)}${grow}">${dotsGlyph(t, o.reduce)}<span>Lanes are working on epoch ${r.bump.epoch}.</span></li>` : ''
     const bump = `<li class="lk-know-bump" title="${esc(bits.replace('refused', 'late writes refused'))}" style="opacity:${n2(k)};--lk-grow:${n2(k)}${grow}"><span class="lk-bump-word">${esc(String(r.bump.reason ?? 'barge-in').toUpperCase())} → EPOCH ${r.bump.epoch}</span>${bits ? `<span class="lk-bump-sum">${esc(bits)}</span>` : ''}</li>`
     return wait + bump
