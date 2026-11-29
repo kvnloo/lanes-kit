@@ -17,6 +17,8 @@ import { clamp01, eo, esc, io, n2 } from './math.js'
 import { laneSplit, renderLaneOrbit } from './orbit.js'
 import { laneRow, renderLaneRail, streamWords } from './rail.js'
 import { laneHue, roleTint, theme } from './themes.js'
+import { renderContextBoard } from './contextView.js'
+import { contextBoard } from './context.js'
 
 /** Container width (px) under which mountLanesPanel switches to the phone layout. */
 export const PHONE_MAX = 560
@@ -41,6 +43,7 @@ const SVG = body => `<svg class="lk-glyph" viewBox="0 0 14 14" aria-hidden="true
 const G = {
   check: SVG('<path d="M3 7.4l2.6 2.6L11 4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'),
   dot: SVG('<circle cx="7" cy="7" r="3.4" fill="currentColor"/>'),
+  draft: SVG('<circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="7" cy="7" r="1.7" fill="currentColor"/>'),
   ring: SVG('<circle cx="7" cy="7" r="3.6" fill="none" stroke="currentColor" stroke-width="1.5"/>'),
   redo: SVG('<path d="M10.6 5.2A4.2 4.2 0 1 0 11.2 8.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M11.4 2.6v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'),
   cross: SVG('<path d="M4 4l6 6M10 4l-6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'),
@@ -55,10 +58,14 @@ function dotsGlyph(t, reduce) {
 }
 
 /** The glyph + tone + accessible word for a lane state. */
-function laneGlyph(lane, t, th, reduce) {
+function laneGlyph(lane, t, th, reduce, board, backing) {
   const s = lane.state ?? 'idle'
   if (s === 'thinking') return { g: dotsGlyph(t, reduce), tone: th.accent, word: 'thinking' }
   if (s === 'retrying') return { g: G.redo, tone: th.warn, word: 'retrying', spin: true }
+  // Board v2: a lane's unverified answer is a draft that lives in its chip, not on the board.
+  if (board === 'v2' && ['answered', 'verified', 'corrected'].includes(s)) {
+    return backing?.has(lane.id) ? { g: G.check, tone: th.ok, word: 'on the board (backs a card)' } : { g: G.draft, tone: th.info, word: 'draft (kept in the lane, not on the board)' }
+  }
   if (s === 'answered') return { g: G.dot, tone: th.info, word: 'answered' }
   if (s === 'verified') return { g: G.check, tone: th.ok, word: 'verified' }
   if (s === 'corrected') return { g: G.redo, tone: th.warn, word: 'corrected' }
@@ -148,12 +155,14 @@ export function renderLaneChips(view, t, o = {}) {
   const ease = th.motion?.ease ?? 0.44
   const focus = o.ui?.sheet ? o.ui.focus ?? null : null
   const chips = []
+  // Board v2: which lanes back a visible card (their chip shows a check; others keep a draft ring).
+  const backing = o.board === 'v2' && view?.context ? new Set(contextBoard(view.context.at(t), t).visible.flatMap(c => c.support.filter(s => t >= s.at).map(s => s.lane))) : null
   for (const lane of lanes) {
     const k = laneIn(lane, t, th, o.reduce)
     if (k <= 0.003) continue
     const c = laneHue(th, lane)
     const rc = roleTint(th, lane.role)
-    const g = laneGlyph(lane, t, th, o.reduce)
+    const g = laneGlyph(lane, t, th, o.reduce, o.board, backing)
     // A state change rings the chip once in the new state's tone.
     const since = lane.stateAt != null && lane.prevState != null && !o.reduce ? (t - lane.stateAt) / (ease * 1.6) : 1
     const flash = since >= 0 && since < 1 ? 1 - since : 0
@@ -329,7 +338,7 @@ export function phoneParts(view, t, o = {}) {
     orbit: renderLaneOrbit(view, t, { ...opts, compact: true, size: o.phoneSize ?? 216 }),
     caption: renderPhoneCaption(view, t, opts),
     chips: renderLaneChips(view, t, opts),
-    know: view?.feed ? renderKnowFeed(view.feed, t, { ...opts, lanes: view.lanes }) : '',
+    know: o.board === 'v2' && view?.context ? renderContextBoard(view, t, opts) : view?.feed ? renderKnowFeed(view.feed, t, { ...opts, lanes: view.lanes }) : '',
     peek: renderSheetPeek(view, t, opts),
     body: k > 0.003 ? renderSheetBody(view, t, opts) : '',
     sheet: k
