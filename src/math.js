@@ -26,6 +26,17 @@ export const spring = x => {
   return x >= 1 ? 1 : 1 - Math.exp(-6.5 * x) * Math.cos(9 * x) * Math.pow(1 - x, 0.3)
 }
 
+/**
+ * A theme's spring: 0 -> 1 with `decay` damping and `freq` wobble. Low decay + high freq overshoots
+ * (glass, synth); a tiny freq is critically damped (terminal). Ends exactly at 1.
+ */
+export const springK = (x, decay = 6.5, freq = 9) => {
+  x = clamp01(x)
+  return x >= 1 ? 1 : 1 - Math.exp(-decay * x) * Math.cos(freq * x) * Math.pow(1 - x, 0.3)
+}
+
+export const lerp = (a, b, k) => a + (b - a) * k
+
 /** A window: fades in over `f` after `a`, out over `f` before `b`. */
 export const win = (t, a, b, f) => prog(t, a, a + f) * (1 - prog(t, b - f, b))
 

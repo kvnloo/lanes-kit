@@ -1,9 +1,10 @@
 // BlackboardFeed state: Blackboard.read() only shows the current version of each fact in the current
 // epoch. To show *what changed* (a draft superseded by a correction, a whole epoch cancelled by a
-// barge-in, a late write refused), the feed folds successive reads into a history. Pure reducer:
-// feedReduce(prev, read, at) -> next. `at` is the caller's clock (seconds) and only drives fades.
+// barge-in, a late write refused, a question the privacy filter blocked), the feed folds successive
+// reads into a history. Pure reducer: feedReduce(prev, read, at) -> next. `at` is the caller's clock
+// (seconds) and only drives fades.
 
-/** @typedef {'current'|'superseded'|'stale'|'dropped'|'evicted'} EntryView */
+/** @typedef {'current'|'superseded'|'stale'|'dropped'|'evicted'|'blocked'} EntryView */
 
 export const feedInit = () => ({ epoch: 0, items: [], bumps: [] })
 
@@ -11,10 +12,10 @@ const key = e => String(e.id)
 
 /**
  * Fold one Blackboard.read() JSON into the feed.
- * Optional extension: `read.dropped = [{author, text, epoch}]` lists writes the board refused
- * (StaleEpoch). hermes-talk logs them today; a host that surfaces them gets them drawn struck-through.
+ * Optional extensions: `read.dropped = [{author, text, epoch}]` lists writes the board refused
+ * (StaleEpoch); `read.blocked = [{author, reason}]` lists questions the privacy filter kept back.
  * @param {{epoch:number, items:object[], bumps:object[]}} prev
- * @param {{epoch?:number, entries?:object[], dropped?:object[]}} read
+ * @param {{epoch?:number, entries?:object[], dropped?:object[], blocked?:object[]}} read
  * @param {number} at
  */
 export function feedReduce(prev, read, at = 0) {
@@ -32,13 +33,14 @@ export function feedReduce(prev, read, at = 0) {
       key: k, id: e.id, author: String(e.author ?? ''), text: String(e.text ?? ''), kind: e.kind ?? 'answer',
       confidence: e.confidence ?? null, epoch: Number(e.epoch ?? epoch), status,
       supersedes: e.supersedes ?? null, supersededBy: e.superseded_by ?? null, verifiedBy: e.verified_by ?? null,
-      at: old?.at ?? at, statusAt: old && old.status !== status ? at : old?.statusAt ?? at,
+      to: e.to ?? null, progress: e.progress ?? null, disputes: e.disputes ?? null, seats: e.seats ?? null, rounds: e.rounds ?? null,
+      at: old?.at ?? at, statusAt: old && old.status !== status ? at : old?.statusAt ?? at, prevStatus: old && old.status !== status ? old.status : old?.prevStatus ?? null,
       view: 'current', viewAt: old?.view === 'current' ? old.viewAt : at
     })
   }
   // An entry that left the read: superseded by a correction, cancelled by an epoch bump, or evicted.
   for (const [k, item] of byId) {
-    if (live.has(k) || item.view === 'dropped') continue
+    if (live.has(k) || item.view === 'dropped' || item.view === 'blocked') continue
     const by = entries.find(e => e.supersedes != null && String(e.supersedes) === k)
     if (item.view === 'current') {
       if (by || item.supersededBy != null) {
@@ -57,6 +59,13 @@ export function feedReduce(prev, read, at = 0) {
       byId.set(k, { key: k, id: null, author: String(d.author ?? ''), text: String(d.text ?? ''), kind: 'answer', confidence: null,
         epoch: Number(d.epoch ?? 0), status: 'draft', supersedes: null, supersededBy: null, verifiedBy: null,
         at, statusAt: at, view: 'dropped', viewAt: at, refusedAt: epoch })
+    }
+  }
+  for (const b of Array.isArray(src.blocked) ? src.blocked : []) {
+    const k = `blocked:${b.author}:${b.epoch ?? epoch}`
+    if (!byId.has(k)) {
+      byId.set(k, { key: k, id: null, author: String(b.author ?? ''), text: String(b.reason ?? 'Blocked by the privacy filter.'), kind: 'blocked', confidence: null,
+        epoch: Number(b.epoch ?? epoch), status: 'draft', supersedes: null, supersededBy: null, verifiedBy: null, at, statusAt: at, view: 'blocked', viewAt: at })
     }
   }
   const bumps = epoch > prev.epoch ? [...prev.bumps, { epoch, at, reason: src.reason ?? 'barge-in' }] : prev.bumps
@@ -79,4 +88,13 @@ export function chainOf(feed, item) {
     if (cur) out.unshift(cur)
   }
   return out
+}
+
+/** The newest superseded entry a lane wrote (so its row can show what it said and who replaced it). */
+export function supersededOf(feed, laneId) {
+  const mine = (feed?.items ?? []).filter(i => i.author === laneId && i.view === 'superseded')
+  const last = mine[mine.length - 1]
+  if (!last) return null
+  const by = feed.items.find(i => i.id != null && i.id === last.supersededBy)
+  return { text: last.text, by: by?.author ?? null, at: last.viewAt }
 }

@@ -1,14 +1,20 @@
-// lanes-kit: a framework-free UI kit for voice lanes. A live voice orb, helper-model lanes orbiting it,
-// a lane rail and a results-blackboard feed. Every renderX(state, t) is pure and returns a string;
-// the mountX(el, opts) helpers add the loop, reduced motion and hover pause.
-export { ORB_MODE, ORB_STATES, orbMode, renderVoiceOrb, voiceOrbMarks } from './orb.js'
-export { ORBIT_R, PERIOD, LOOP, SPLIT_S, VIEW, angularSpeed, lanePeriod, laneSplit, orbitLayout, orbitRadius, renderLaneOrbit, trailPoint } from './orbit.js'
-export { TYPE_CPS, badges, laneRow, renderLaneRail, typed } from './rail.js'
-export { chainOf, feedFrom, feedInit, feedReduce } from './feed.js'
-export { renderBlackboardFeed } from './feedView.js'
-export { panelParts, renderCallLine, renderLanesPanel } from './panel.js'
+// lanes-kit: a framework-free UI layer for voice lanes. It adds helper-model lanes orbiting a voice orb,
+// a lane rail, a results-blackboard feed and a council around an orb library (thinking-orbs by default,
+// ice-orb as a second family) without restyling that library. Every renderX(state, t) is pure and returns
+// a string; the mountX(el, opts) helpers add the loop, reduced motion and hover pause.
+export { ORB_MODE, ORB_STATES, STILL_STATES, orbAdapter, orbAdapters, orbMode, registerOrbAdapter, renderVoiceOrb, voiceOrbMarks } from './orb.js'
+export { thinkingOrbsAdapter } from './adapters/thinking-orbs.js'
+export { ICE_INPUT, iceOrbAdapter } from './adapters/ice-orb.js'
+export { iceOrbSvg } from './adapters/ice-orb/ice-orb.js'
+export { EPOCH_R, ORB, ORBIT_R, PERIOD, LOOP, PLANET, SLATE_Y, SPLIT_S, VIEW, VIEW_H, angularSpeed, lanePeriod, laneSplit, orbitLayout, orbitRadius, renderLaneOrbit, trailPoint } from './orbit.js'
+export { TYPE_CPS, WORDS_PER_S, badges, laneRow, renderLaneRail, streamWords, typed } from './rail.js'
+export { chainOf, feedFrom, feedInit, feedReduce, supersededOf } from './feed.js'
+export { LAND, renderBlackboardFeed } from './feedView.js'
+export { CALL_WORD, SPEECH_CPS, panelParts, renderCallLine, renderLanesPanel } from './panel.js'
 export { CATALOG, EFFORT_PIPS, LANE_STATES, ROLES, inferRole, isLaneStatus, normalize } from './model.js'
-export { THEMES, roleTint, stateTone, theme } from './themes.js'
+export { THEMES, THEME_NAMES, laneHue, roleTint, stateTone, theme } from './themes.js'
+export { FX_DUR, fxFrom, fxFromReads, liveFx } from './fx.js'
+export { buildView, callAt, createScenario, deriveLanes } from './script.js'
 export { createLanesStore, createLoop, mountBlackboardFeed, mountLaneOrbit, mountLaneRail, mountLanesPanel, mountVoiceOrb } from './mount.js'
-export { eo, io, prog, spring, win } from './math.js'
+export { eo, io, lerp, prog, spring, springK, win } from './math.js'
 export { StaleEpoch, createBlackboard } from './board.js'

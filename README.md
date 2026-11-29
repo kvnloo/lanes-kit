@@ -32,13 +32,59 @@ hermes-talk Talk panel) behind an Experimental toggle.
 |---|---|---|---|---|---|---|---|---|---|
 | mode | breathing (still) | listening | solving | working | searching | composing | weaving | shaping | connecting |
 
+Every animation state (spawn, thinking, streaming, draft landed, verified, superseded, conflict, council,
+escalation, barge-in, stale write refused, timeout / retry, rebind, privacy block, long-run progress,
+retire, speaking) is listed with its board field, animation and duration in [STATES.md](STATES.md).
+
 ### Themes
 
-`theme: 'talk'` matches the hermes-talk panel: dark glass, `#2a2a2a` borders, `#8b8b8b` muted, blue
-`#3b82f6` accent, and the green / amber / red status colours. It reads the host's `--border`,
-`--muted-foreground`, `--foreground` and `--ht-accent` first. `theme: 'canvas'` is a navy and ice look
-with a soft orb glow. Every colour is a CSS custom property on `.lk-root[data-lk-theme]`. SVG frames
-carry literal colours, so they stay correct when rasterised on their own.
+Seven themes, each a full token set (world and surface, ink, accent, role tints, provider hues, state
+tones, orb ink and orb family, planet / track / trail style, and a motion personality: spring stiffness
+and overshoot, trail length, pulse rate, ease). They differ in structure as well as colour.
+
+| Theme | Look | Motion |
+|---|---|---|
+| `talk` | the hermes-talk panel: dark glass, `#2a2a2a` hairlines, blue accent; reads the host's `--border`, `--muted-foreground`, `--foreground`, `--ht-accent` first | default spring |
+| `canvas` | the lanes film: navy and ice, rounded cards, and the film's **ice-orb** sphere as the voice | default, longer trails |
+| `dash` | warm night black, champagne gold kept light (`#f0dcae` / `#e6cd96`, rim-lit, never brown), cool cyan partner, serif titles, glass cards with a top sheen | slow and weighty, long trails |
+| `glass` | frosted translucent panel over a blurred, textured wallpaper; bright rim, soft shadow, glass planets | soft, springy overshoot |
+| `terminal` | Talk's CLI surface: all monospace, box-drawing tree rail, bracketed pills, braille-grid orb, square glyph planets, pixel trails | crisp, no overshoot |
+| `paper` | light editorial: ink on warm paper, serif, hairlines, underlined state words, ink-disc planets with pen-stroke trails | gentle, no bounce |
+| `synth` | neon night: magenta and cyan, glow strokes, light-streak trails, grid floor | bouncy and quick |
+
+Pick one with `mountLanesPanel(el, { theme: 'dash' })` (demo: `?theme=`). Every colour is a CSS custom
+property on `.lk-root[data-lk-theme]`. SVG frames carry literal colours, so they stay correct when
+rasterised on their own. A partial theme object is merged over `talk`.
+
+### Orb adapters: a layer, not a replacement
+
+lanes-kit is a **layer**. It adds lanes, the blackboard, the council and their motion around an existing
+voice-orb library, and it never restyles that library's own look or motion. The orb plugs in through a
+small adapter:
+
+```js
+import { registerOrbAdapter } from 'lanes-kit'
+registerOrbAdapter('my-orb', {
+  ethos: 'one line: what this orb is, which the layer must not change',
+  modeOf: state => 'my-mode',                    // the library's name for what a call state shows
+  marks: (state, t, { cx, cy, size, theme, reduce, prev, since }) => '<g>…</g>',   // pure SVG markup
+  pad: (size, theme) => size * 0.5,              // room a standalone frame leaves for glows
+  mount: (el, opts) => ({ setState, seek, destroy })   // optional: libraries that draw canvas / WebGL
+})
+mountLanesPanel(el, { theme: 'talk', orb: 'my-orb' })   // or set `orb` on a theme
+```
+
+- `marks` must be pure in `(state, t)` so films stay frame-exact. `prev` / `since` say which state it is
+  changing from and when, so the adapter can transition in its own way.
+- **`thinking-orbs`** (default): the library's nine discrete animations at native speed. The layer never
+  tweens between z-sorted frames; a state change swaps whole frames and crossfades the two modes. The
+  terminal theme rasterises the same frames onto a braille dot grid (a render target; geometry and timing
+  are untouched).
+- **`ice-orb`**: the canvas film's ice sphere (radial `#FFFFFF → #D6E6FF → #7FA3D6`, halo and bloom, nine
+  drifting navy specks, a breath, listen rings, a talking flutter). It has continuous inputs, not modes,
+  so call states only drive its `listen` and `talk` envelopes (eased); it gets no invented "thinking"
+  look. It is vendored as a local module copy in `src/adapters/ice-orb/` until the standalone package is
+  published, then that import is the only line that changes. `canvas` uses it by default.
 
 ## Install
 
@@ -75,6 +121,11 @@ adapter:
 }
 ```
 
+- **Optional extensions** (additive; a host that sends them gets them animated): `models: {author: model}`
+  (a rebind), `blocked: [{author, reason}]` (privacy filter), `council: {id, topic, seats, round, rounds,
+  status}`, entry `kind: 'meta' | 'progress' | 'verdict'` with `to` / `progress`, and entry `disputes: id`.
+  Lane states also accept `timeout`, `retrying`, `blocked` and `retired`. `createBlackboard()` implements
+  all of them (`rebind`, `block`, `convene` / `round` / `verdict` / `closeCouncil`).
 - **Lanes config (optional).** Pass `config: [{ id, role, model, label?, provider?, billing?, effort? }]`.
   `id` matches an entry `author` or a `lanes` key. Lanes missing from the config are still drawn, with
   the role guessed from the name (`fast-1` → fast, otherwise small). `CATALOG` knows a few common
@@ -122,24 +173,37 @@ function LanesSection({ callId, live }) {
 Load `dist/lanes-kit.css` beside `dashboard/dist/style.css`. Every selector is prefixed `.lk-`, so it
 never restyles the host.
 
-## Demo
+## Demo, scenarios and gallery
 
 ```sh
-npm run demo        # http://127.0.0.1:4173/demo/  (?t=12.6 seeks, ?play autoplays, ?theme=canvas)
+npm run demo   # http://127.0.0.1:4173/demo/?scenario=ci-triage&theme=talk&t=12.4  (?play autoplays)
+               # http://127.0.0.1:4173/demo/gallery.html   every theme on one scenario + the states strip
+               # http://127.0.0.1:4173/demo/stage.html?scenario=…&theme=…&t=…   1920x1080 film stage
 ```
 
-A deterministic, scripted call of about 27 s. The orb starts idle, then the user asks "Did the test
-run pass?" (listening). Six lanes spin up one by one: 2 fast, 2 small, 1 large and a council. A fast
-lane drafts, the large lane verifies one draft and corrects another (the correction supersedes the
-draft). The voice starts answering, the user barges in, the epoch bumps, the old entries fade, and a
-late write is visibly dropped. The lanes then report on the new question, and the voice answers once.
-`window.__lanesKit.seek(t)` draws the frame at `t` exactly, for capture.
+Six deterministic, seekable workflows (`demo/scenarios.js`, built with `createScenario`). Content is neutral
+and Talk-shaped. `window.__lanesKit.seek(t)` draws the frame at `t` exactly, for capture.
+
+| Scenario | Length | What happens |
+|---|---|---|
+| `ci-triage` | 30 s | "Did the test run pass?": six lanes draft, verify and correct; a barge-in cancels epoch 0; a late write bounces; the voice answers once; lanes retire |
+| `parallel-research` | 34 s | "Compare zod, valibot and arktype": seven lanes across local Qwen, Haiku, Gemini Flash, GPT, Opus and Gemini Pro fan out and converge; two large lanes disagree; one escalates to council; the verdict lands |
+| `council-dispute` | 32 s | two large lanes disagree about dropping an endpoint; a three-seat council debates three rounds; the verdict corrects the earlier verified entry |
+| `interrupt-storm` | 30 s | two barge-ins, epochs 0 → 1 → 2, three stale writes refused at the epoch ring, the voice recovers and answers once |
+| `delegate-long-run` | 36 s | a background agent fixes a flaky test and opens a PR, posting milestones, while the voice keeps chatting about the calendar; it announces once |
+| `lane-failure` | 30 s | a personal question: the privacy filter locks out a non-approved provider, a lane times out and retries on a local model (rebind), the rest verify |
+
+`STATES` in the same file has one tiny loop per animation state, for the gallery's states strip.
+`?film` still plays the original 46 s film script (`demo/film-timeline.js`).
 
 ## Tests
 
 ```sh
-npm test                 # node --test: orbit math, state→mode map, blackboard supersede/stale, snapshots
-npm run test:render      # headless Chromium (playwright-core): seeks the demo, asserts, screenshots
+npm test                 # node --test: orbit math, state→mode map, blackboard, event reducers, lane history,
+                         # orb adapters, scenario determinism (same t → same SVG in every theme), snapshots
+npm run test:render      # headless Chromium: every scenario x every theme at its moments; asserts each state
+                         # is on screen, no overflow, body text >= 14 px, no page errors
+node scripts/capture.mjs # frame-exact stage capture (stills, or numbered frames for ffmpeg)
 ```
 
 `npm run build` rebuilds `dist/` with esbuild. `UPDATE_SNAPSHOTS=1 npm test` re-records the snapshot

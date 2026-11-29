@@ -5,61 +5,79 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>lanes-kit demo</title>
   <link rel="stylesheet" href="../dist/lanes-kit.css">
+  <link rel="stylesheet" href="./worlds.css">
   <style>
     :root { color-scheme: dark; }
-    html, body { margin: 0; background: #0b0b0b; color: #f5f5f5; font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
-    body.canvas { background: #071f2c; }
-    .wrap { max-width: 860px; margin: 0 auto; padding: 20px; }
-    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+    html, body { margin: 0; min-height: 100%; background: #0b0b0b; color: #f5f5f5; font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+    body { min-height: 100vh; }
+    .world { min-height: 100vh; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 20px; }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; padding: 10px 12px; border-radius: 12px; background: rgba(10, 10, 10, 0.72); border: 1px solid rgba(255, 255, 255, 0.12); backdrop-filter: blur(10px); }
     .bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; }
-    .bar button, .bar a { font: inherit; font-size: 12px; color: #d4d4d4; background: transparent; border: 1px solid #2a2a2a; border-radius: 6px; padding: 4px 10px; cursor: pointer; text-decoration: none; }
-    .bar input[type=range] { flex: 1 1 200px; accent-color: #3b82f6; }
-    .clock { font: 12px ui-monospace, Menlo, monospace; color: #8b8b8b; min-width: 56px; text-align: right; }
-    #panel { border: 1px solid #2a2a2a; border-radius: 12px; min-height: 560px; }
-    body.canvas #panel { border-color: #24495d; }
-    body.capture .bar { display: none; }
+    .bar button, .bar a, .bar select { font: inherit; font-size: 13px; color: #e5e5e5; background: rgba(255, 255, 255, 0.04); border: 1px solid #3a3a3a; border-radius: 6px; padding: 5px 10px; cursor: pointer; text-decoration: none; }
+    .bar input[type=range] { flex: 1 1 220px; accent-color: #3b82f6; }
+    .clock { font: 13px ui-monospace, Menlo, monospace; color: #a3a3a3; min-width: 64px; text-align: right; }
+    .blurb { margin: -4px 2px 14px; color: #c8c8c8; font-size: 14px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+    [data-world='paper'] .blurb { color: #4a443b; text-shadow: none; }
+    #panel { border-radius: 16px; min-height: 560px; }
+    #panel[data-lk-theme='talk'] { border: 1px solid #2a2a2a; background: #101010; }
+    #panel[data-lk-theme='canvas'] { border: 1px solid #24495d; }
+    #panel[data-lk-theme='dash'] { border: 1px solid rgba(240, 220, 174, 0.18); box-shadow: 0 40px 90px rgba(0, 0, 0, 0.6); }
+    body.capture .bar, body.capture .blurb { display: none; }
     body.capture .wrap { padding: 12px; }
     body.capture .lk-root * { animation: none !important; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="bar">
-      <h1>lanes-kit · scripted call</h1>
-      <button id="play" type="button">Play</button>
-      <input id="scrub" type="range" min="0" max="27" step="0.05" value="0" aria-label="timeline">
-      <span class="clock" id="clock">0.00 s</span>
-      <a id="theme" href="#">canvas theme</a>
+  <div class="world" id="world">
+    <div class="wrap">
+      <div class="bar">
+        <h1>lanes-kit</h1>
+        <select id="scenario" aria-label="scenario"></select>
+        <select id="theme" aria-label="theme"></select>
+        <button id="play" type="button">Play</button>
+        <input id="scrub" type="range" min="0" max="30" step="0.02" value="0" aria-label="timeline">
+        <span class="clock" id="clock">0.00 s</span>
+        <a href="./gallery.html">Gallery</a>
+      </div>
+      <p class="blurb" id="blurb"></p>
+      <div id="panel"></div>
     </div>
-    <div id="panel"></div>
   </div>
   <script type="module">
-    import { mountLanesPanel } from '../dist/lanes-kit.js'
+    import { THEME_NAMES, THEMES, mountLanesPanel } from '../dist/lanes-kit.js'
+    import { SCENARIOS } from './scenarios.js'
 
     const q = new URLSearchParams(location.search)
-    // ?film loads the demo film's slower 46 s script (film-timeline.js) instead of the 27 s demo.
-    const { DURATION, viewAt } = await import(q.has('film') ? './film-timeline.js' : './timeline.js')
-    document.getElementById('scrub').max = String(DURATION)
-    const themeName = q.get('theme') === 'canvas' ? 'canvas' : 'talk'
-    document.body.classList.toggle('canvas', themeName === 'canvas')
+    // ?film keeps the original 46 s film script; otherwise ?scenario= picks a workflow (default ci-triage).
+    let sc
+    if (q.has('film')) { const m = await import('./film-timeline.js'); sc = { id: 'film', title: 'Film', blurb: 'The demo film\'s slower 46 s call.', duration: m.DURATION, viewAt: m.viewAt, theme: 'talk' } }
+    else sc = SCENARIOS[q.get('scenario')] ?? SCENARIOS['ci-triage']
+    const themeName = THEMES[q.get('theme')] ? q.get('theme') : (q.has('theme') ? 'talk' : sc.theme ?? 'talk')
+    document.getElementById('world').dataset.world = themeName
     if (q.has('capture')) document.body.classList.add('capture')
+    const sel = document.getElementById('scenario')
+    for (const s of Object.values(SCENARIOS)) sel.add(new Option(`${s.title} · ${s.duration} s`, s.id, false, s.id === sc.id))
+    const tsel = document.getElementById('theme')
+    for (const n of THEME_NAMES) tsel.add(new Option(`${THEMES[n].label} theme`, n, false, n === themeName))
+    const go = (k, v) => { const u = new URL(location); u.searchParams.set(k, v); u.searchParams.delete('t'); u.searchParams.delete('film'); location = u }
+    sel.onchange = () => go('scenario', sel.value)
+    tsel.onchange = () => go('theme', tsel.value)
+    document.getElementById('blurb').textContent = sc.blurb
     const el = document.getElementById('panel')
-    const panel = mountLanesPanel(el, { theme: themeName, size: 260, reduce: q.has('reduce') ? true : false })
+    const panel = mountLanesPanel(el, { theme: themeName, size: 300, reduce: q.has('reduce'), orb: q.get('orb') ?? undefined })
     const scrub = document.getElementById('scrub')
     const clock = document.getElementById('clock')
     const playBtn = document.getElementById('play')
-    const themeLink = document.getElementById('theme')
-    themeLink.textContent = themeName === 'canvas' ? 'talk theme' : 'canvas theme'
-    themeLink.onclick = e => { e.preventDefault(); const u = new URL(location); u.searchParams.set('theme', themeName === 'canvas' ? 'talk' : 'canvas'); location = u }
+    scrub.max = String(sc.duration)
 
-    let t = Math.min(DURATION, Math.max(0, Number(q.get('t') ?? 0) || 0))
+    let t = Math.min(sc.duration, Math.max(0, Number(q.get('t') ?? 0) || 0))
     let playing = false
     let last = 0
-
     /** Frame-exact: draw the scripted view at t (the planets' clock is t too). */
     function seek(s) {
-      t = Math.min(DURATION, Math.max(0, s))
-      panel.render(viewAt(t), t)
+      t = Math.min(sc.duration, Math.max(0, s))
+      panel.render(sc.viewAt(t), t)
       scrub.value = String(t)
       clock.textContent = t.toFixed(2) + ' s'
       return t
@@ -68,18 +86,13 @@
       if (!playing) return
       const dt = last ? (now - last) / 1000 : 0
       last = now
-      seek(t + dt >= DURATION ? 0 : t + dt)
+      seek(t + dt >= sc.duration ? 0 : t + dt)
       requestAnimationFrame(frame)
     }
-    function play(on) {
-      playing = on
-      playBtn.textContent = on ? 'Pause' : 'Play'
-      last = 0
-      if (on) requestAnimationFrame(frame)
-    }
+    function play(on) { playing = on; playBtn.textContent = on ? 'Pause' : 'Play'; last = 0; if (on) requestAnimationFrame(frame) }
     playBtn.onclick = () => play(!playing)
     scrub.oninput = () => { play(false); seek(Number(scrub.value)) }
-    window.__lanesKit = { seek, play, viewAt, duration: DURATION, panel }
+    window.__lanesKit = { seek, play, viewAt: sc.viewAt, duration: sc.duration, panel, scenario: sc.id, theme: themeName }
     seek(t)
     if (q.has('play')) play(true)
   </script>

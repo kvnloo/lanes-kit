@@ -1,26 +1,39 @@
-// LanesPanel: the composed view. Orb + orbit on the left with the call line under it, the lane rail
-// beside it, the blackboard feed below. Pure: renderLanesPanel(view, t) -> HTML string. The mount
-// helper updates its regions separately so the orbit can redraw every frame without touching the rows.
+// LanesPanel: the composed view. Orb + orbit with the call line under it, the lane rail beside it, the
+// blackboard feed below (or as a third column when the panel is wide). Pure: renderLanesPanel(view, t)
+// -> HTML string. The mount helper updates its regions separately so the orbit can redraw every frame
+// without touching the rows.
 import { renderBlackboardFeed } from './feedView.js'
-import { esc } from './math.js'
+import { clamp01, esc, io, n2 } from './math.js'
 import { renderLaneOrbit } from './orbit.js'
-import { renderLaneRail, typed } from './rail.js'
+import { renderLaneRail, streamWords } from './rail.js'
 import { theme } from './themes.js'
 
-const CALL_WORD = {
-  idle: 'Ready', listening: 'Listening', speaking: 'Speaking', thinking: 'Thinking', working: 'Working',
-  searching: 'Searching', answered: 'Answering', verified: 'Verified', corrected: 'Corrected', 'barge-in': 'Interrupted', error: 'Error'
+export const CALL_WORD = {
+  idle: 'Ready', listening: 'Listening', speaking: 'Speaking', thinking: 'Thinking', working: 'Working', dispatching: 'Handing off',
+  searching: 'Searching', escalating: 'Escalating', answered: 'Answering', verified: 'Verified', council: 'Council in session',
+  corrected: 'Corrected', conflict: 'Lanes disagree', 'barge-in': 'Interrupted', error: 'Error'
 }
 
-/** The call line under the orb: what the voice is doing and the words in play. */
+/** Speech speed for the voice's caption (characters per second, ~15 for natural speech). */
+export const SPEECH_CPS = 15
+
+/** The call line under the orb: what the voice is doing (crossfaded) and the words in play, at speech speed. */
 export function renderCallLine(view, t, o = {}) {
+  const th = theme(o.theme)
   const call = view?.call ?? {}
   const state = call.state ?? 'idle'
-  const said = call.said ? typed(call.said, call.saidAt, t, o.reduce) : ''
-  const heard = call.heard ?? ''
-  return `<div class="lk-call" data-state="${esc(state)}"><span class="lk-call-state"><i></i>${esc(CALL_WORD[state] ?? state)}</span>` +
-    (heard ? `<p class="lk-heard"><span class="lk-micro">YOU</span>${esc(heard)}</p>` : '') +
-    (said ? `<p class="lk-said"><span class="lk-micro">VOICE</span>${esc(said)}</p>` : '') + '</div>'
+  const ease = th.motion?.ease ?? 0.44
+  const k = o.reduce || call.prev == null || call.at == null ? 1 : io(clamp01((t - call.at) / ease))
+  const word = s => esc(CALL_WORD[s] ?? s)
+  const stateHtml = k < 1
+    ? `<span class="lk-call-state lk-xfade"><span class="lk-cs" data-state="${esc(call.prev)}" style="opacity:${n2(1 - Math.min(1, 2 * k))}"><i></i>${word(call.prev)}</span><span class="lk-cs" data-state="${esc(state)}" style="opacity:${n2(Math.max(0, 2 * k - 1))}"><i></i>${word(state)}</span></span>`
+    : `<span class="lk-call-state"><span class="lk-cs" data-state="${esc(state)}"><i></i>${word(state)}</span></span>`
+  const heardWps = (call.cps ?? SPEECH_CPS) / 5.5
+  const heard = call.heard ? streamWords(call.heard, call.heardAt, t, o.reduce, heardWps).html : ''
+  const said = call.said ? streamWords(call.said, call.saidAt, t, o.reduce, SPEECH_CPS / 5.5).html : ''
+  return `<div class="lk-call" data-state="${esc(state)}">${stateHtml}` +
+    (heard ? `<p class="lk-heard"><span class="lk-micro">YOU</span>${heard}</p>` : '') +
+    (said ? `<p class="lk-said"><span class="lk-micro">VOICE</span>${said}</p>` : '') + '</div>'
 }
 
 /** The regions of a panel frame, each an HTML string. */
@@ -37,13 +50,13 @@ export function panelParts(view, t, o = {}) {
 
 /**
  * One whole LanesPanel frame. Pure and deterministic given (view, t).
- * @param {{call?:object, lanes:object[], epoch?:number, feed?:object}} view
+ * @param {{call?:object, lanes:object[], epoch?:number, feed?:object, fx?:object[]}} view
  * @param {number} t
- * @param {{theme?:string|object, size?:number, reduce?:boolean, orbitT?:number}} [o]
+ * @param {{theme?:string|object, size?:number, reduce?:boolean, orbitT?:number, orb?:string}} [o]
  */
 export function renderLanesPanel(view, t, o = {}) {
   const p = panelParts(view, t, o)
   return `<div class="lk-root lk-panel" data-lk-theme="${theme(o.theme).name}">` +
-    `<div class="lk-stage"><div class="lk-orbit-host">${p.orbit}</div><div class="lk-call-host">${p.call}</div></div>` +
-    `<div class="lk-rail-host">${p.rail}</div><div class="lk-feed-host">${p.feed}</div></div>`
+    `<div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host">${p.orbit}</div><div class="lk-call-host">${p.call}</div></div>` +
+    `<div class="lk-rail-host">${p.rail}</div><div class="lk-feed-host">${p.feed}</div></div></div>`
 }

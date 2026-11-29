@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>lanes-kit gallery</title>
+  <link rel="stylesheet" href="../dist/lanes-kit.css">
+  <link rel="stylesheet" href="./worlds.css">
+  <style>
+    :root { color-scheme: dark; }
+    html, body { margin: 0; background: #0a0a0a; color: #ededed; font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+    header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 20px; background: rgba(10, 10, 10, 0.86); backdrop-filter: blur(10px); border-bottom: 1px solid #222; }
+    header h1 { margin: 0 auto 0 0; font-size: 16px; font-weight: 650; }
+    header select, header button, header a { font: inherit; font-size: 13px; color: #e5e5e5; background: #151515; border: 1px solid #333; border-radius: 6px; padding: 5px 10px; cursor: pointer; text-decoration: none; }
+    header input[type=range] { flex: 1 1 200px; accent-color: #3b82f6; }
+    .clock { font: 13px ui-monospace, Menlo, monospace; color: #a3a3a3; min-width: 64px; text-align: right; }
+    main { padding: 18px 20px 60px; max-width: 2200px; margin: 0 auto; }
+    h2 { font-size: 15px; font-weight: 650; margin: 26px 0 4px; }
+    .sub { color: #a3a3a3; margin: 0 0 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 640px), 1fr)); gap: 16px; }
+    .cell { border-radius: 16px; overflow: hidden; border: 1px solid #222; }
+    .cell .label { display: flex; justify-content: space-between; gap: 8px; padding: 10px 14px 0; font: 600 12px/1.2 ui-monospace, Menlo, monospace; letter-spacing: 0.12em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+    .cell .label em { font-style: normal; opacity: 0.75; letter-spacing: 0.02em; text-transform: none; font-family: system-ui, sans-serif; font-weight: 500; }
+    .cell[data-world='paper'] .label { color: #1f1c17; text-shadow: none; }
+    .cell .host { padding: 10px 12px 14px; }
+    .cell .lk-panel[data-lk-theme='talk'] { background: #101010; border: 1px solid #2a2a2a; border-radius: 14px; }
+    .cell .lk-panel[data-lk-theme='canvas'] { border-radius: 14px; }
+    .cell .lk-panel[data-lk-theme='dash'] { border: 1px solid rgba(240, 220, 174, 0.18); border-radius: 14px; }
+    .states { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+    .state { border-radius: 14px; overflow: hidden; border: 1px solid #222; display: flex; flex-direction: column; }
+    .state .lk-root { padding: 10px 12px 12px; flex: 1; display: flex; flex-direction: column; gap: 8px; }
+    .state h3 { margin: 0; font: 600 12px/1.2 ui-monospace, Menlo, monospace; letter-spacing: 0.1em; text-transform: uppercase; }
+    .state p.why { margin: 0; font-size: 13px; opacity: 0.85; min-height: 2.9em; }
+    .state .orbit { display: flex; justify-content: center; }
+    .state .part { font-size: 13px; }
+    .state .part .lk-head { display: none; }
+    .state .part .lk-entry, .state .part .lk-row { margin-top: 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>lanes-kit · gallery</h1>
+    <select id="scenario" aria-label="scenario"></select>
+    <button id="play" type="button">Pause</button>
+    <input id="scrub" type="range" min="0" max="30" step="0.02" value="0" aria-label="timeline">
+    <span class="clock" id="clock">0.00 s</span>
+    <select id="stateTheme" aria-label="theme for the states strip"></select>
+    <a href="./index.html">Demo</a>
+  </header>
+  <main>
+    <h2 id="gridTitle">Every theme, same scenario, same t</h2>
+    <p class="sub" id="gridSub"></p>
+    <div class="grid" id="grid"></div>
+    <h2>Animation states, one at a time</h2>
+    <p class="sub">Each card loops one state in isolation. Theme picker in the header.</p>
+    <div class="states" id="states"></div>
+  </main>
+  <script type="module">
+    import { THEME_NAMES, THEMES, mountLanesPanel, renderLaneOrbit, renderLaneRail, renderBlackboardFeed, renderCallLine } from '../dist/lanes-kit.js'
+    import { SCENARIOS, STATES } from './scenarios.js'
+
+    const q = new URLSearchParams(location.search)
+    const sc = SCENARIOS[q.get('scenario')] ?? SCENARIOS['parallel-research']
+    const sel = document.getElementById('scenario')
+    for (const s of Object.values(SCENARIOS)) sel.add(new Option(`${s.title} · ${s.duration} s`, s.id, false, s.id === sc.id))
+    sel.onchange = () => { const u = new URL(location); u.searchParams.set('scenario', sel.value); u.searchParams.delete('t'); location = u }
+    document.getElementById('gridSub').textContent = sc.blurb
+    const grid = document.getElementById('grid')
+    const panels = THEME_NAMES.map(name => {
+      const cell = document.createElement('section')
+      cell.className = 'cell world'
+      cell.dataset.world = name
+      cell.innerHTML = `<div class="label"><span>${THEMES[name].label}</span><em>${THEMES[name].blurb}</em></div><div class="host"></div>`
+      grid.append(cell)
+      return mountLanesPanel(cell.querySelector('.host'), { theme: name, size: 230, max: 5 })
+    })
+
+    // States strip: each card shows the orbit plus the part of the panel the state lives in.
+    const FOCUS = { streaming: 'rail', rebind: 'rail', retire: 'rail', error: 'rail', blocked: 'rail', thinking: 'rail', spawn: 'rail', speaking: 'call' }
+    const tsel = document.getElementById('stateTheme')
+    const stTheme = THEMES[q.get('stateTheme')] ? q.get('stateTheme') : 'talk'
+    for (const n of THEME_NAMES) tsel.add(new Option(`states: ${THEMES[n].label}`, n, false, n === stTheme))
+    tsel.onchange = () => { const u = new URL(location); u.searchParams.set('stateTheme', tsel.value); location = u }
+    const statesEl = document.getElementById('states')
+    const cards = Object.entries(STATES).map(([id, st]) => {
+      const card = document.createElement('section')
+      card.className = 'state world'
+      card.dataset.world = stTheme
+      card.innerHTML = `<div class="lk-root" data-lk-theme="${stTheme}"><h3>${st.title}</h3><p class="why">${st.blurb}</p><div class="orbit"></div><div class="part"></div></div>`
+      statesEl.append(card)
+      return { id, st, orbit: card.querySelector('.orbit'), part: card.querySelector('.part'), last: '' }
+    })
+
+    const scrub = document.getElementById('scrub')
+    const clock = document.getElementById('clock')
+    scrub.max = String(sc.duration)
+    let t = Math.min(sc.duration, Math.max(0, Number(q.get('t') ?? 0) || 0))
+    let playing = !q.has('paused')
+    let last = 0
+    let wall = 0
+    function drawGrid() {
+      const view = sc.viewAt(t) // one view, rendered in every theme
+      for (const p of panels) p.render(view, t)
+      scrub.value = String(t)
+      clock.textContent = t.toFixed(2) + ' s'
+    }
+    function drawStates(w) {
+      for (const c of cards) {
+        const lt = (w % (c.st.duration + 0.8))
+        const tt = Math.min(lt, c.st.duration)
+        const v = c.st.viewAt(tt)
+        c.orbit.innerHTML = renderLaneOrbit(v, tt, { theme: stTheme, size: 200 })
+        const f = FOCUS[c.id] ?? 'feed'
+        const html = f === 'rail' ? renderLaneRail(v, tt, { theme: stTheme }) : f === 'call' ? renderCallLine(v, tt, { theme: stTheme }) : renderBlackboardFeed(v.feed, tt, { theme: stTheme, lanes: v.lanes, max: 2 })
+        if (html !== c.last) { c.part.innerHTML = html; c.last = html }
+      }
+    }
+    function seek(s) { t = Math.min(sc.duration, Math.max(0, s)); drawGrid(); return t }
+    function frame(now) {
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 0
+      last = now
+      wall += dt
+      if (playing) { t = t + dt >= sc.duration ? 0 : t + dt; drawGrid() }
+      drawStates(wall)
+      requestAnimationFrame(frame)
+    }
+    document.getElementById('play').onclick = e => { playing = !playing; e.target.textContent = playing ? 'Pause' : 'Play' }
+    scrub.oninput = () => { playing = false; document.getElementById('play').textContent = 'Play'; seek(Number(scrub.value)) }
+    window.__lanesKit = { seek, duration: sc.duration, scenario: sc.id, states: w => { wall = w; drawStates(w) }, pause() { playing = false } }
+    drawGrid()
+    drawStates(0)
+    requestAnimationFrame(frame)
+  </script>
+</body>
+</html>
