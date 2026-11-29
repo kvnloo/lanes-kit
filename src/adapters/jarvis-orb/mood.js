@@ -217,8 +217,9 @@ export function frameOf(state, t, o = {}) {
   f.scale += SPEAK.scale * f.level * speak
   f.rotY = t * ORIGINAL.spin.y
   f.rotX = Math.sin(t * ORIGINAL.spin.x) * ORIGINAL.spin.xAmp
-  // Sub-orbs: bud out of the orb toward the original's three spots, hold, then shrink away as the planets take over.
-  const sp = [...windows].reverse().find(e => e.r === 'split' && e.at <= t && t - e.at < REACTIONS.split.dur + 0.6)
+  // Sub-orbs: bud out of the orb toward the original's three spots, hold, then shrink away. Inside a lane orbit
+  // (`o.planets`) the lanes' own sub-orbs (subOrbOf) are the split: they bud out of the orb and keep orbiting.
+  const sp = o.planets ? null : [...windows].reverse().find(e => e.r === 'split' && e.at <= t && t - e.at < REACTIONS.split.dur + 0.6)
   f.subs = []
   if (sp) {
     const age = t - sp.at
@@ -268,6 +269,110 @@ export const glowOf = (f, look) => ORIGINAL.idle.glow + (f.glow - ORIGINAL.idle.
 /** Displacement as drawn: the look's resting surface plus the reaction's offset from the original's idle (scaled by
  *  the look: on the demo's already lively surface the full offsets push the lobes over the inner lane ring). */
 export const displacementOf = (f, look) => Math.max(0, look.restDisplacement + (f.displacement - ORIGINAL.idle.displacement) * look.dispGain)
+
+/** The original's sphere radius (orb.js SphereGeometry(0.75)). */
+export const ORB_RADIUS = 0.75
+/** How far the shader's single-octave noise reaches out on the rim in practice (its peak over a turn of the orb,
+ *  measured on the drawn frames: the resting demo blob's bounding radius is 0.75 + 0.2 x 1.05). */
+const NOISE_PEAK = 1.05
+/** The resting silhouette's bounding radius for a look, in world units at size 1. */
+export const restBound = look => ORB_RADIUS + look.restDisplacement * NOISE_PEAK
+/**
+ * The size cap. orb.js's own reactions swell the blob (entity_update: scale 1.15 on a 0.25 surface, session_start
+ * 1.2), which on screen is ~1.3x the resting silhouette, and the voice adds to it. The motion is kept, but the
+ * silhouette's radius passes through a soft knee: it can never pass SIZE_CAP x its resting radius, so the blob
+ * never balloons over the lane rings. Below ~1.05x it is untouched (the breathing, the small pulses).
+ */
+export const SIZE_CAP = 1.1
+const knee = x => (x <= 1 ? x : 1 + (SIZE_CAP - 1) * Math.tanh((x - 1) / (SIZE_CAP - 1)))
+
+/** The uniforms as drawn for the main orb: { scale, displacement }, with the size cap applied. */
+export function drawnOf(f, look) {
+  const displacement = displacementOf(f, look)
+  const x = (f.scale * (ORB_RADIUS + displacement * NOISE_PEAK)) / restBound(look)
+  return { scale: f.scale * (knee(x) / x) * look.size, displacement }
+}
+
+// ---------------------------------------------------------------- lane planets as the original's sub-orbs
+
+/**
+ * orb.js's sub-orbs (`subOrbs`: SphereGeometry(0.2, 48, 48), the main orb's own shader material with cloned
+ * uniforms, uDisplacement 0.06, shown at uScale 0.7 when a team is dispatched). Inside a lane orbit every lane is
+ * one of them: same geometry, material and displacement, at `scale` (lanes are many, so a bit smaller than the
+ * dispatch's 0.7: 0.2 x 0.55 = 0.11, ~0.15-0.17x the main orb's radius).
+ */
+export const SUB = Object.freeze({ r: 0.2, segments: 48, scale: 0.55, displacement: 0.06 })
+/** The original's disconnected colours (setConnected(false)): a stalled or refused lane goes grey and still. */
+export const DISCONNECTED = Object.freeze({ color1: 0x555566, color2: 0x444455, glow: 0x556677 })
+/** How far a sub-orb's colours lean toward its lane's role hue (its gradient stays the orb's). */
+export const SUB_TINT = Object.freeze({ color1: 0.24, color2: 0.18, glow: 0.4 })
+/**
+ * In a lane orbit the main orb is drawn small enough that, even at the size cap, it stays inside the innermost
+ * ring (`clear`, world units) with room for that ring's sub-orbs (at their own biggest, a verify flash).
+ */
+export function orbitOrbSize(look, clear) {
+  const room = clear - SUB.r * SUB.scale * 1.15 - 0.05
+  return Math.min(1, room / ((SIZE_CAP + 0.03) * restBound(look)))
+}
+
+/** A target held on over [0, dur] (seconds since it was set), through the original's 3%-per-frame filter. */
+export const held = (age, dur = Infinity) => (age == null || age < 0 ? 0 : 1 - Math.exp(-age / TAU) - (age > dur ? 1 - Math.exp(-(age - dur) / TAU) : 0))
+/** A state the lane is in (k -> 1) or just left (k -> 0), through the same filter. */
+const inState = (p, pred) => {
+  const age = p.stateAt == null ? Infinity : p.t - p.stateAt
+  if (pred(p.state)) return held(age)
+  return pred(p.prevState) && p.stateAt != null ? Math.exp(-Math.max(0, age) / TAU) : 0
+}
+const isStalled = s => s === 'timeout' || s === 'failed'
+
+/**
+ * One lane's sub-orb at its moment: where it is (world units), its uniforms and its mote wake. Pure.
+ * The lane's state cues are the orb's own reactions, scaled to a sub-orb: thinking -> the violet shift (search),
+ * verified -> the cyan flash + scale pulse (entity_update), corrected / in conflict -> the red overlay
+ * (memory_contradict), a write -> the swell and glow (memory_save), stalled / refused / away -> the original's
+ * disconnected grey, dimmed. The role shows only as a lean of the orb's own colours.
+ * @param {{x:number, y:number, split:number, a:number, i:number, t:number, tint:number, state?:string, prevState?:string,
+ *   stateAt?:number, ages?:object, conflict?:number, away?:boolean, blocked?:boolean, parked?:boolean, stalled?:boolean,
+ *   wake?:Array<{x:number, y:number, split:number}>}} p  positions in world units (y up)
+ * @param {object} look
+ */
+export function subOrbOf(p, look) {
+  const ages = p.ages ?? {}
+  const busy = Math.max(inState(p, s => s === 'thinking'), held(ages.escalate, 1.2))
+  const flash = held(ages.verify, 1.2)
+  const write = held(ages.write, 0.6)
+  const alert = Math.min(1, Math.max(held(ages.correct, 1.6), p.conflict ?? 0))
+  let grey = p.parked ? 1 : inState(p, isStalled)
+  if (p.blocked) grey = Math.max(grey, 0.8 * inState(p, s => s === 'blocked'))
+  if (p.away) grey = Math.max(grey, 0.6)
+  // A new lane buds out of the orb: it grows over its first 0.8 s as the spring carries it out (a retiring one
+  // shrinks with its spring back into the orb).
+  const emerge = (p.born == null ? 1 : io(clamp01(p.born / 0.8))) * (p.retiring ? clamp01(Math.min(1, p.split) * 1.4) : 1)
+  // orb.js reaction scales: search 0.9, memory_save 1.1, memory_contradict 1.05, entity_update 1.15
+  const s = SUB.scale * emerge * (1 - 0.1 * busy + 0.1 * write + 0.05 * alert + 0.15 * flash) * (1 - 0.2 * grey)
+  // orb.js reaction surfaces relative to its 0.08 rest (search 0.18, contradict 0.28, entity 0.25), on the sub-orb's 0.06
+  const displacement = SUB.displacement * (1 + 0.6 * busy + 0.9 * alert + 0.8 * flash + 0.5 * write) * (1 - 0.6 * grey)
+  const glow = 0.3 + 0.4 * Math.max(busy, flash, write, alert) - 0.2 * grey
+  const col = colorsOf({ violet: busy * (1 - flash), flash }, look)
+  const tint = hex3(p.tint)
+  const lean = (c, k) => mix3(c, tint, k)
+  const g3 = h => hex3(h)
+  const greyed = (c, h) => mix3(c, g3(h), grey)
+  const wake = (p.wake ?? []).map((q, j, all) => {
+    const k = 1 - j / Math.max(1, all.length)
+    return { x: q.x, y: q.y, a: 0.9 * k * clamp01(q.split * 1.6) * p.a * (1 - 0.7 * grey), size: 0.5 + 0.5 * k }
+  })
+  return {
+    x: p.x, y: p.y, s, displacement, glow, alertMix: 0.8 * alert, phase: p.i * 5.3,
+    color1: greyed(lean(col.color1, SUB_TINT.color1), DISCONNECTED.color1),
+    color2: greyed(lean(col.color2, SUB_TINT.color2), DISCONNECTED.color2),
+    glowColor: greyed(lean(col.glow, SUB_TINT.glow), DISCONNECTED.glow),
+    alert: col.alert,
+    alpha: p.a * (p.blocked ? 1 - 0.5 * inState(p, st => st === 'blocked') : 1) * (p.away ? 0.5 : 1),
+    cue: { busy, flash, write, alert, grey },
+    wake
+  }
+}
 
 /** A small seeded PRNG (mulberry32): the original's Math.random() calls, made repeatable. */
 export function rng(seed) {

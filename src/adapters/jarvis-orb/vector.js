@@ -5,7 +5,7 @@
  *  gradients; it is not pixel-equal. Based on TheStack-ai/jarvis-orb (MIT, Copyright (c) 2026 thestack-ai, see ./LICENSE). */
 import { n, n2 } from '../../math.js'
 import { snoise } from './noise.js'
-import { AMBIENT, ORIGINAL, ambientAt, burstAt, colorsOf, displacementOf, glowOf } from './mood.js'
+import { AMBIENT, ORIGINAL, ambientAt, burstAt, colorsOf, drawnOf, glowOf } from './mood.js'
 
 export const HALF_VIEW = 1.8
 export const ORB_R = 0.75
@@ -89,12 +89,14 @@ function shade(p, f, col, look) {
 export function vectorMarks(f, look, o) {
   const { cx, cy, L, id } = o
   raw = look.pipeline === 'raw'
-  const k = L / 2 / HALF_VIEW
+  const k = L / 2 / (o.half ?? HALF_VIEW)
   const map = (x, y) => [cx + x * k, cy - y * k]
   const col = colorsOf(f, look)
   const glow = toLin(col.glow)
   const out = []
-  const disp = displacementOf(f, look)
+  const drawn = drawnOf(f, look)
+  const disp = drawn.displacement
+  const size = drawn.scale / f.scale
   // Bloom: a soft halo, as strong as the bloom pass is.
   const bloomA = Math.min(0.9, f.bloom * look.bloom * 1.6)
   // Bands: sample the shader along the iridescence gradient (object x * 3 + y * 4), seen through the mesh's spin.
@@ -103,7 +105,7 @@ export function vectorMarks(f, look, o) {
   const len = Math.hypot(dv[0], dv[1]) || 1
   const ux = dv[0] / len
   const uy = dv[1] / len
-  const R = ORB_R * f.scale * look.size
+  const R = ORB_R * f.scale * size
   const stops = []
   for (let i = 0; i <= 12; i++) {
     const s = -1 + (i / 12) * 2
@@ -126,12 +128,29 @@ export function vectorMarks(f, look, o) {
     const [sx, sy] = map(x * (CAM / (CAM - z)), y * (CAM / (CAM - z)))
     out.push(`<circle cx="${n(sx)}" cy="${n(sy)}" r="${n2(Math.max(0.35, look.dust * k * 0.9))}" fill="${mote}" fill-opacity="${n2(look.dustOpacity)}"/>`)
   }
-  const rim = rimPath(ORB_R, disp, f.scale * look.size, f.t, f.rotX, f.rotY, map)
+  const rim = rimPath(ORB_R, disp, drawn.scale, f.t, f.rotX, f.rotY, map)
   out.push(`<path d="${rim}" fill="url(#${id}b)" fill-opacity="${n2(look.alpha)}"/>`, `<path d="${rim}" fill="url(#${id}r)"/>`)
   for (const s of f.subs) {
     const p = rimPath(0.2, 0.06, s.s, f.t, f.rotX, f.rotY, map, s.x, s.y)
     out.push(`<path d="${p}" fill="url(#${id}b)" fill-opacity="${n2(look.alpha)}"/>`)
   }
+  // Lane planets: the original's sub-orbs (mood.js subOrbOf), each with its own colours, and their mote wakes.
+  ;(o.subs ?? []).forEach((s, i) => {
+    for (const q of s.wake) {
+      if (q.a < 0.01) continue
+      const [wx, wy] = map(q.x, q.y)
+      out.push(`<circle cx="${n(wx)}" cy="${n(wy)}" r="${n2(Math.max(0.4, look.dust * k * 0.9 * (0.6 + q.size)))}" fill="${css(toLin(s.glowColor))}" fill-opacity="${n2(Math.min(1, q.a))}"/>`)
+    }
+    if (s.s <= 1e-4 || s.alpha <= 0.003) return
+    const [sx, sy] = map(s.x, s.y)
+    const sr = 0.2 * s.s * k
+    const sf = { ...f, t: f.t + s.phase, alertMix: s.alertMix, glow: s.glow }
+    const sc = { color1: s.color1, color2: s.color2, glow: s.glowColor, alert: s.alert }
+    const mid = shade([0, 0, 0.2], sf, sc, look)
+    const top = shade([0, 0.2, 0], sf, sc, look)
+    out.push(`<defs><radialGradient id="${id}s${i}" gradientUnits="userSpaceOnUse" cx="${n(sx)}" cy="${n(sy - sr * 0.2)}" r="${n(sr * 1.15)}"><stop offset="0.3" stop-color="${css(mid)}"/><stop offset="1" stop-color="${css(top)}"/></radialGradient></defs>`,
+      `<path d="${rimPath(0.2, s.displacement, s.s, f.t + s.phase, 0, 0, map, s.x, s.y)}" fill="url(#${id}s${i})" fill-opacity="${n2(look.alpha * s.alpha)}"/>`)
+  })
   const pc = css(toLin([0x80 / 255, 0xe0 / 255, 1]))
   for (const [x, y, z, a] of burstAt(f.burst)) {
     if (a < 0.02) continue
