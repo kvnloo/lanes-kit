@@ -10,7 +10,7 @@
 // Orb: TheStack-ai/jarvis-orb (MIT, Copyright (c) 2026 thestack-ai, see ./LICENSE).
 import { n } from '../../math.js'
 import { drawnOf, frameOf, lookOf, moodOf, orbitOrbSize, subOrbOf, SUB } from './mood.js'
-import { MAX_LOBES, birthPlans, clayPose, worldAngle } from './clay.js'
+import { MAX_LOBES, birthPlans, clayPose, retireTrack, worldAngle } from './clay.js'
 import { HALF_VIEW, ORB_R, vectorMarks } from './vector.js'
 
 /** How much of the orb's square the layer draws, in units of the orb size: the frame spans +-HALF_VIEW world units
@@ -77,6 +77,8 @@ export function createJarvisAdapter({ name = 'jarvis-orb', frame = null } = {}) 
     pad: size => size * (SPREAD - 1) * 0.5,
     /** Inside a LaneOrbit the lanes are drawn by marks() as the original's sub-orbs (see orbit.js). */
     drawsPlanets: true,
+    /** The dotted track of a retiring lane follows its sub-orb in (orbit.js asks; see clay.js retireTrack). */
+    retireTrack,
     clearCache: () => memo.clear(),
     /**
      * @param {string} state call state

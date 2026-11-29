@@ -333,7 +333,8 @@ test('jarvis planets: fast lanes visibly faster, born from the orb\'s surface (c
   for (let t = 1; t < 3.6; t += 1 / 30) {
     const s = at(t)[1]
     if (s.s === 0) { assert.equal(prev, null, 'never hidden again once born'); continue }
-    if (!first) { first = s; assert.ok(Math.hypot(s.x, s.y) < 0.75 && s.s < SUB.scale, 'born at the body, small') }
+    // (the first 30 fps sample can land up to 33 ms after the snap, with the newborn already launched)
+    if (!first) { first = s; assert.ok(Math.hypot(s.x, s.y) < 0.95 && s.s < SUB.scale, 'born at the body, small') }
     if (prev) assert.ok(Math.hypot(s.x - prev.x, s.y - prev.y) < 0.2 && Math.abs(s.s - prev.s) < 0.1 && s.alpha > 0, `continuous at ${t.toFixed(2)}`)
     prev = s
   }

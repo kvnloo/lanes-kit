@@ -350,13 +350,17 @@ function planetHit(lane, s, th, tug) {
 }
 
 /** The ring per role in use, fading in as its first lane springs out. */
-function tracks(lanes, layout, th) {
+function tracks(lanes, layout, th, follow) {
   const roles = [...new Set(lanes.map(l => l.role))]
   return roles.map(role => {
-    const split = Math.max(...layout.filter(p => p.role === role).map(p => Math.min(1, p.split)))
-    if (split <= 0.003) return ''
+    // `follow(i)` (adapters that draw their own retire, e.g. jarvis-orb's clay) replaces a retiring lane's own shrink:
+    // the radius and opacity shares of the ring it should show instead
+    const shares = layout.map((p, i) => ({ p, i })).filter(({ p }) => p.role === role).map(({ p, i }) => follow?.(i, p) ?? { k: Math.min(1, p.split), a: Math.min(1, p.split) })
+    const k = Math.max(...shares.map(s => s.k))
+    const a = Math.max(...shares.map(s => s.a))
+    if (k <= 0.003 || a <= 0.003) return ''
     const dash = th.trackDash ? ` stroke-dasharray="${th.trackDash}" stroke-linecap="round"` : ''
-    return `<circle class="lk-track" data-ring="${role}" cx="${C}" cy="${C}" r="${n(orbitRadius(role) * split)}" fill="none" stroke="${roleTint(th, role)}" stroke-width="${th.trackDash ? 1.1 : 0.7}"${dash} stroke-opacity="${n2(th.track * split)}"/>`
+    return `<circle class="lk-track" data-ring="${role}" cx="${C}" cy="${C}" r="${n(orbitRadius(role) * k)}" fill="none" stroke="${roleTint(th, role)}" stroke-width="${th.trackDash ? 1.1 : 0.7}"${dash} stroke-opacity="${n2(th.track * a)}"/>`
   }).join('')
 }
 
@@ -675,6 +679,12 @@ export function renderLaneOrbit(view, t, o = {}) {
   // other adapter gets lanes-kit's planets in the theme's style.
   const subOrbs = Boolean(orbAdapter(o.orb, th).drawsPlanets)
   const lo = subOrbs ? { ...o, subOrbs } : o
+  // an adapter that draws its own retire (jarvis-orb's clay) also says how the retiring lane's track follows it in
+  const retireTrack = subOrbs && !o.reduce ? orbAdapter(o.orb, th).retireTrack : null
+  const clearR = Math.min(...Object.values(ORBIT_R))
+  const followRetire = retireTrack
+    ? (i, p) => (lanes[i].retiredAt != null && ot >= lanes[i].retiredAt ? retireTrack(p.role, ot - lanes[i].retiredAt, orbitRadius(p.role), clearR) : null)
+    : null
   const fx = fxMarks(view ?? {}, lanes, layoutAt, t, th, lo)
   // While a council sits, the council lane's planet unfolds into the seats (drawn by councilMarks).
   const seated = councilOpen(view ?? {}, t, o)
@@ -685,7 +695,7 @@ export function renderLaneOrbit(view, t, o = {}) {
   const h = Math.round((size * vh) / VIEW)
   return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes.length} lane${lanes.length === 1 ? '' : 's'}">` +
     frameMarks(view ?? {}, t, th, o, fx.landed) +
-    tracks(lanes, layout, th) +
+    tracks(lanes, layout, th, followRetire) +
     (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : '') +
     voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at, fx: view?.fx, lanes, ...(subOrbs ? { planets: planetData, extent: VIEW, clear: Math.min(...Object.values(ORBIT_R)) } : {}) }) +
     councilMarks(view ?? {}, t, th, o) +
