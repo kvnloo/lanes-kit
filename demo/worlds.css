@@ -5,6 +5,18 @@
 .world[data-world='talk'] { background: #0b0b0b; }
 .world[data-world='canvas'] { background: radial-gradient(90% 80% at 50% 38%, #0e3446 0%, #082331 55%, #05141c 100%); }
 .world[data-world='dash'] { background: #0c0c0a; }
+/* Jarvis: near-black with a faint cyan bloom and a fine HUD grid */
+.world[data-world='jarvis'] { background: #02070d; }
+.world[data-world='jarvis']::before {
+  background:
+    radial-gradient(60% 50% at 50% 30%, rgba(25, 168, 255, 0.12), transparent 70%),
+    radial-gradient(120% 90% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.7) 100%);
+}
+.world[data-world='jarvis']::after {
+  background:
+    repeating-linear-gradient(0deg, rgba(56, 244, 255, 0.035) 0 1px, transparent 1px 48px),
+    repeating-linear-gradient(90deg, rgba(56, 244, 255, 0.03) 0 1px, transparent 1px 48px);
+}
 /* Dash: warm night, a soft gold key light top-left, a vignette and fine grain so the gold reads as light */
 .world[data-world='dash']::before {
   background:

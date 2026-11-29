@@ -4,6 +4,7 @@
 // as a second family. A theme may name its orb (`theme.orb`); `o.orb` overrides it.
 import { ORB_MODE, STILL_STATES, orbMode, thinkingOrbsAdapter } from './adapters/thinking-orbs.js'
 import { iceOrbAdapter } from './adapters/ice-orb.js'
+import { jarvisVectorAdapter } from './adapters/jarvis-orb/adapter.js'
 import { n } from './math.js'
 import { theme } from './themes.js'
 
@@ -23,7 +24,9 @@ export const ORB_STATES = Object.freeze(Object.keys(ORB_MODE))
  */
 
 /** @type {Record<string, OrbAdapter>} */
-export const orbAdapters = { 'thinking-orbs': thinkingOrbsAdapter, 'ice-orb': iceOrbAdapter }
+// `jarvis-orb` here is the dependency-free build (the same orb drawn as vectors); register
+// `lanes-kit/adapters/jarvis-orb` under the same name to draw it with three.js / WebGL.
+export const orbAdapters = { 'thinking-orbs': thinkingOrbsAdapter, 'ice-orb': iceOrbAdapter, 'jarvis-orb': jarvisVectorAdapter }
 
 /** Add an orb library. The adapter must be pure in (state, t) for frame-exact films. */
 export function registerOrbAdapter(name, adapter) {

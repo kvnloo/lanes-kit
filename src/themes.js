@@ -223,7 +223,43 @@ const synth = {
   motion: { split: 1.0, decay: 4.5, freq: 13, trail: 10, trailDt: 0.045, pulse: 9, ease: 0.42 }
 }
 
-export const THEMES = { talk, canvas, dash, glass, terminal, paper, synth }
+/**
+ * `jarvis`: a teal and cyan HUD on near-black, paired with the jarvis-orb adapter (the way `canvas` pairs with
+ * ice-orb). Hairline cyan rules, mono readouts, sharp small radii, quick crisp motion. The orb keeps its own
+ * palette; the theme's cyan is chosen to sit with it, never to recolour it.
+ */
+const jarvis = {
+  ...talk,
+  name: 'jarvis',
+  label: 'Jarvis',
+  blurb: 'A cyan HUD on near-black: hairline rules, mono readouts, and the Jarvis particle orb as the voice.',
+  orb: 'jarvis-orb',
+  jarvis: { palette: 'cyan' },
+  bg: '#02070d',
+  panel: '#061219',
+  fg: '#e4fbff',
+  muted: '#7fa9b6',
+  faint: '#0e2a36',
+  border: '#12475a',
+  accent: '#38f4ff',
+  ok: '#7fffee',
+  warn: '#ffcf6e',
+  bad: '#ff5d6c',
+  info: '#19a8ff',
+  lock: '#a99bff',
+  orbNear: '#eaffff',
+  orbFar: '#063952',
+  glow: { outer: '#38f4ff', inner: '#eaffff', a: 0.3 },
+  roles: { fast: '#7fffee', small: '#38f4ff', large: '#4fa8ff', council: '#a99bff', agent: '#ffcf6e' },
+  providers: { local: '#7fffee', anthropic: '#ffcf6e', openai: '#8fffc4', google: '#6cb8ff', groq: '#ffe08a', opencode: '#b8a8ff', multi: '#38f4ff' },
+  planet: 'sphere',
+  trackDash: '1 6',
+  trailStyle: 'dots',
+  track: 0.5,
+  motion: { split: 1.1, decay: 7, freq: 8, trail: 7, trailDt: 0.05, pulse: 6, ease: 0.44 }
+}
+
+export const THEMES = { talk, canvas, dash, glass, terminal, paper, synth, jarvis }
 export const THEME_NAMES = Object.freeze(Object.keys(THEMES))
 
 /** A theme by name, or a partial theme object merged over `talk`. */

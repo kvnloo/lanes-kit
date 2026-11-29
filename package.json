@@ -1,7 +1,7 @@
 {
   "name": "lanes-kit",
   "version": "0.1.0",
-  "description": "Voice lanes UI layer: helper-model lanes orbiting a voice orb, a results blackboard and a council, on top of any orb library. Framework-free, 7 themes, a one-screen phone layout.",
+  "description": "Voice lanes UI layer: helper-model lanes orbiting a voice orb, a results blackboard and a council, on top of any orb library. Framework-free, 8 themes, a one-screen phone layout.",
   "type": "module",
   "license": "MIT",
   "author": "Kevin Rajan",
@@ -20,6 +20,7 @@
     },
     "./adapters/thinking-orbs": "./dist/adapters/thinking-orbs.js",
     "./adapters/ice-orb": "./dist/adapters/ice-orb.js",
+    "./adapters/jarvis-orb": "./dist/adapters/jarvis-orb.js",
     "./lanes-kit.css": "./dist/lanes-kit.css",
     "./base.css": "./dist/lanes-kit.base.css",
     "./themes/*.css": "./dist/themes/*.css",
@@ -53,15 +54,25 @@
     "test": "node --test test/",
     "test:render": "node scripts/render-check.mjs",
     "test:phone": "node scripts/phone-check.mjs",
-    "test:all": "node --test test/ && node scripts/render-check.mjs && node scripts/phone-check.mjs",
+    "test:jarvis": "node scripts/jarvis-check.mjs",
+    "test:all": "node --test test/ && node scripts/render-check.mjs && node scripts/phone-check.mjs && node scripts/jarvis-check.mjs",
     "demo": "node scripts/serve.mjs"
   },
   "dependencies": {
     "ice-orb": "github:kvnloo/ice-orb#9df5a62c7e6d5a6b6d24216837c6a21a3e64fda3",
     "thinking-orbs": "^0.3.2"
   },
+  "peerDependencies": {
+    "three": "^0.184.0"
+  },
+  "peerDependenciesMeta": {
+    "three": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "playwright-core": "^1.65.1"
+    "playwright-core": "^1.65.1",
+    "three": "^0.184.0"
   }
 }

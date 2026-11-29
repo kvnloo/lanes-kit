@@ -52,13 +52,15 @@
   <script type="module">
     import { THEME_NAMES, THEMES, mountLanesPanel } from '../dist/lanes-kit.js'
     import { SCENARIOS } from './scenarios.js'
+    import { chooseOrb, pairedTheme } from './orbs.js'
 
     const q = new URLSearchParams(location.search)
     // ?film keeps the original 46 s film script; otherwise ?scenario= picks a workflow (default ci-triage).
     let sc
     if (q.has('film')) { const m = await import('./film-timeline.js'); sc = { id: 'film', title: 'Film', blurb: 'The demo film\'s slower 46 s call.', duration: m.DURATION, viewAt: m.viewAt, theme: 'talk' } }
     else sc = SCENARIOS[q.get('scenario')] ?? SCENARIOS['ci-triage']
-    const themeName = THEMES[q.get('theme')] ? q.get('theme') : (q.has('theme') ? 'talk' : sc.theme ?? 'talk')
+    const themeName = pairedTheme(q, THEMES, sc.theme)
+    const orb = await chooseOrb(q, themeName)
     document.getElementById('world').dataset.world = themeName
     if (q.has('capture')) document.body.classList.add('capture')
     const sel = document.getElementById('scenario')
@@ -70,7 +72,7 @@
     tsel.onchange = () => go('theme', tsel.value)
     document.getElementById('blurb').textContent = sc.blurb
     const el = document.getElementById('panel')
-    const panel = mountLanesPanel(el, { theme: themeName, size: 300, reduce: q.has('reduce'), orb: q.get('orb') ?? undefined, layout: q.get('layout') ?? 'auto' })
+    const panel = mountLanesPanel(el, { theme: themeName, size: 300, reduce: q.has('reduce'), orb, layout: q.get('layout') ?? 'auto' })
     // ?ui=8:history,11:close,12:lane=large-1,14.5:close scripts the phone sheet on the scenario clock,
     // so phone clips stay frame-exact (taps still work when no script is given).
     const uiScript = (q.get('ui') ?? '').split(',').filter(Boolean).map(s => { const [at, act] = s.split(':'); return { at: Number(at), act } }).sort((a, b) => a.at - b.at)
