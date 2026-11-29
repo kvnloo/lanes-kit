@@ -11,7 +11,7 @@ import { build } from 'esbuild'
 import { THEMES, THEME_NAMES } from '../src/themes.js'
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
-const CREDIT = 'Bundles thinking-orbs/engine (MIT, Jakub Antalik) and ice-orb (MIT, Kevin Rajan).'
+const CREDIT = 'Bundles thinking-orbs/engine (MIT, Jakub Antalik), ice-orb (MIT, Kevin Rajan) and the vector build of the jarvis orb (MIT, thestack-ai).'
 mkdirSync('dist/adapters', { recursive: true })
 mkdirSync('dist/themes', { recursive: true })
 const common = { bundle: true, format: 'esm', platform: 'neutral', target: 'es2020', legalComments: 'inline' }
@@ -19,6 +19,13 @@ await build({ ...common, entryPoints: ['src/index.js'], outfile: 'dist/lanes-kit
 for (const name of ['thinking-orbs', 'ice-orb']) {
   await build({ ...common, entryPoints: [`src/adapters/${name}.js`], outfile: `dist/adapters/${name}.js`, banner: { js: `/*! lanes-kit ${pkg.version} adapters/${name} | MIT | Kevin Rajan. ${CREDIT} */` } })
 }
+
+// The jarvis-orb adapter draws with three.js, so it is its own bundle (three is inlined and tree-shaken);
+// the core above stays dependency-free and carries only the vector build of the same orb.
+await build({
+  ...common, minify: true, entryPoints: ['src/adapters/jarvis-orb.js'], outfile: 'dist/adapters/jarvis-orb.js',
+  banner: { js: `/*! lanes-kit ${pkg.version} adapters/jarvis-orb | MIT | Kevin Rajan. Bundles TheStack-ai/jarvis-orb's orb (MIT, thestack-ai) and three (MIT, three.js authors). */` }
+})
 
 /** Theme tokens generated from the JS theme (one source of truth for colours and motion). */
 function tokens(th) {
@@ -43,4 +50,4 @@ for (const name of THEME_NAMES) {
   writeFileSync(`dist/themes/${name}.css`, head + themeCss[name])
 }
 writeFileSync('dist/lanes-kit.css', head + base + '\n' + THEME_NAMES.map(n => themeCss[n]).join('\n'))
-for (const f of ['dist/lanes-kit.js', 'dist/adapters/thinking-orbs.js', 'dist/adapters/ice-orb.js', 'dist/lanes-kit.base.css', 'dist/lanes-kit.css', ...THEME_NAMES.map(n => `dist/themes/${n}.css`)]) console.log(f, statSync(f).size, 'bytes')
+for (const f of ['dist/lanes-kit.js', 'dist/adapters/thinking-orbs.js', 'dist/adapters/ice-orb.js', 'dist/adapters/jarvis-orb.js', 'dist/lanes-kit.base.css', 'dist/lanes-kit.css', ...THEME_NAMES.map(n => `dist/themes/${n}.css`)]) console.log(f, statSync(f).size, 'bytes')

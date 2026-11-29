@@ -1,11 +1,11 @@
 // LaneOrbit: the voice orb with its helper lanes circling it as small coloured planets with comet
 // trails, an epoch ring around them and the blackboard slate below. Planets are plain dots (never
-// orbs). Every motion is caused by an event (fx.js): a draft flies a packet to the slate, a verify locks
+// orbs), unless the orb adapter draws its own (`drawsPlanets`: jarvis-orb's sub-orbs). Every motion is caused by an event (fx.js): a draft flies a packet to the slate, a verify locks
 // a ring, a correction strikes the replaced lane, an escalation hands a packet to a bigger lane, a
 // barge-in sends a shockwave and voids in-flight packets, a refused late write bounces off the epoch
 // ring, a council forms its seats, a stalled lane freezes, a rebind crossfades its hue, a retired lane
 // sinks back into the orb. Pure: renderLaneOrbit(view, t) -> SVG string.
-import { voiceOrbMarks } from './orb.js'
+import { orbAdapter, voiceOrbMarks } from './orb.js'
 import { CATALOG } from './model.js'
 import { FX_DUR } from './fx.js'
 import { TAU, clamp01, eo, esc, io, lerp, mix, n, n2, prog, springK } from './math.js'
@@ -273,14 +273,94 @@ function planetMarks(lane, s, lanes, t, th, o, st, tug) {
   return `<g class="lk-planet" data-lane="${esc(lane.id)}" data-state="${esc(lane.state ?? 'idle')}" opacity="${n2(a)}">${title}${out.join('')}</g>`
 }
 
+/** 0..1: how hard a conflict pulls on this lane at t (until a verdict, a close or an epoch bump resolves it). */
+function conflictK(fx, id, t) {
+  let best = 0
+  for (const f of fx) {
+    if (f.kind !== 'conflict' || !f.target || (f.lane !== id && f.target !== id) || f.at > t) continue
+    const endF = fx.find(x => (x.kind === 'council-verdict' || x.kind === 'council-close' || x.kind === 'bump') && x.at > f.at)
+    const end = endF ? endF.at : f.at + 4
+    best = Math.max(best, io(clamp01((t - f.at) / 0.45)) * (1 - io(clamp01((t - end) / 0.45))))
+  }
+  return best
+}
+
+/** Seconds since the latest fx (at or before t, within `win` s) that `match`es, or null. */
+function lastAge(fx, t, match, win = 4) {
+  let age = null
+  for (const f of fx) if (f.at <= t && t - f.at < win && match(f)) age = age == null ? t - f.at : Math.min(age, t - f.at)
+  return age
+}
+
+/**
+ * What an adapter that draws its own planets (`drawsPlanets`, e.g. jarvis-orb's sub-orbs) needs per lane: where it
+ * is (the same orbit maths as every theme, user units around the orb centre), how visible, its role tint, its state
+ * and the board events that touch it, and its wake (where it was, as the comet tail would be). Pure.
+ */
+function entryTheta(lane, lanes, m) {
+  const at = lane.since + ENTRY_DT
+  const before = lanes.filter(l => l.since != null && (l.since < lane.since || l === lane))
+  return orbitLayout(before, at, false, at, m).find(p => p.id === lane.id)?.theta ?? 0
+}
+/** Seconds after its spin-up at which a lane's orbit angle counts as where it enters its ring. */
+const ENTRY_DT = 0.9
+
+function planetInfo(view, lane, s, lanes, t, th, o, st, tug, i, raw = s.split) {
+  const fx = view.fx ?? []
+  const m = th.motion
+  const stalled = (lane.hold ?? []).some(([h0, h1]) => st >= h0 && (h1 == null || st < h1))
+  const busy = lane.state === 'thinking'
+  const wake = []
+  if (!s.parked && !lane.away && !o.reduce && !o.paused && !stalled) {
+    const stretch = Math.sqrt(angularSpeed(lane.role) / angularSpeed('fast'))
+    const count = Math.round(m.trail * (busy ? 1.6 : 1))
+    for (let k = 1; k <= count; k++) wake.push(trailPoint(lane, lanes, t, k * m.trailDt * stretch, st, m))
+  }
+  return {
+    id: lane.id, i, role: lane.role, tint: parseInt(roleTint(th, lane.role).slice(1), 16),
+    x: s.x + (tug?.x ?? 0), y: s.y + (tug?.y ?? 0), split: s.split, a: clamp01(s.split * 1.6),
+    t: st, state: lane.state ?? 'idle', prevState: lane.prevState ?? null, stateAt: lane.stateAt ?? null,
+    born: lane.since != null ? st - lane.since : null, retiring: lane.retiredAt != null && st >= lane.retiredAt,
+    // for adapters that animate their own births (jarvis-orb's clay): the ring (seat-scaled), the orbit angle now,
+    // the lap speed, the spin-up / retire clocks and the orbit angle the lane enters at (fixed once it spins up:
+    // only it and the lanes before it count)
+    ring: s.r * (raw > 1e-9 ? Math.min(1, s.split / raw) : 1), theta: s.theta, omega: s.parked || stalled || o.orbitT != null ? 0 : angularSpeed(lane.role),
+    since: lane.since ?? null, retireAge: lane.retiredAt != null && st >= lane.retiredAt ? st - lane.retiredAt : null,
+    entry: lane.since != null ? entryTheta(lane, lanes, m) : s.theta, tug: [tug?.x ?? 0, tug?.y ?? 0],
+    parked: Boolean(s.parked), away: Boolean(lane.away), blocked: lane.state === 'blocked', stalled,
+    conflict: o.reduce ? 0 : conflictK(fx, lane.id, st),
+    ages: o.reduce ? {} : {
+      verify: lastAge(fx, st, f => f.kind === 'verify' && f.lane === lane.id),
+      correct: lastAge(fx, st, f => f.kind === 'correct' && (f.target ?? f.lane) === lane.id),
+      escalate: lastAge(fx, st, f => f.kind === 'escalate' && f.target === lane.id),
+      write: lane.pulseAt != null && st >= lane.pulseAt && st - lane.pulseAt < 4 ? st - lane.pulseAt : null
+    },
+    wake: wake.map(q => ({ x: q.x, y: q.y, split: q.split }))
+  }
+}
+
+/** A lane drawn by the orb adapter still owns a hit target (and its title) in the layer, invisible. */
+function planetHit(lane, s, th, tug) {
+  const a = clamp01(s.split * 1.6)
+  if (a <= 0.003) return ''
+  const x = C + s.x + (tug?.x ?? 0)
+  const y = C + s.y + (tug?.y ?? 0)
+  const title = `<title>${esc(lane.role.toUpperCase())} · ${esc(lane.label ?? lane.id)} · ${esc(lane.state ?? 'idle')}</title>`
+  return `<g class="lk-planet" data-lane="${esc(lane.id)}" data-state="${esc(s.parked ? 'failed' : lane.away ? 'away' : lane.state ?? 'idle')}" data-planet="sub-orb">${title}<circle cx="${n(x)}" cy="${n(y)}" r="${n(PLANET + 2)}" fill="${th.bg}" fill-opacity="0"/></g>`
+}
+
 /** The ring per role in use, fading in as its first lane springs out. */
-function tracks(lanes, layout, th) {
+function tracks(lanes, layout, th, follow) {
   const roles = [...new Set(lanes.map(l => l.role))]
   return roles.map(role => {
-    const split = Math.max(...layout.filter(p => p.role === role).map(p => Math.min(1, p.split)))
-    if (split <= 0.003) return ''
+    // `follow(i)` (adapters that draw their own retire, e.g. jarvis-orb's clay) replaces a retiring lane's own shrink:
+    // the radius and opacity shares of the ring it should show instead
+    const shares = layout.map((p, i) => ({ p, i })).filter(({ p }) => p.role === role).map(({ p, i }) => follow?.(i, p) ?? { k: Math.min(1, p.split), a: Math.min(1, p.split) })
+    const k = Math.max(...shares.map(s => s.k))
+    const a = Math.max(...shares.map(s => s.a))
+    if (k <= 0.003 || a <= 0.003) return ''
     const dash = th.trackDash ? ` stroke-dasharray="${th.trackDash}" stroke-linecap="round"` : ''
-    return `<circle class="lk-track" data-ring="${role}" cx="${C}" cy="${C}" r="${n(orbitRadius(role) * split)}" fill="none" stroke="${roleTint(th, role)}" stroke-width="${th.trackDash ? 1.1 : 0.7}"${dash} stroke-opacity="${n2(th.track * split)}"/>`
+    return `<circle class="lk-track" data-ring="${role}" cx="${C}" cy="${C}" r="${n(orbitRadius(role) * k)}" fill="none" stroke="${roleTint(th, role)}" stroke-width="${th.trackDash ? 1.1 : 0.7}"${dash} stroke-opacity="${n2(th.track * a)}"/>`
   }).join('')
 }
 
@@ -362,7 +442,8 @@ function fxMarks(view, lanes, layoutAt, t, th, o) {
         if (v == null || v > f.at + flightDur) landed.push({ at: f.at + flightDur, c: col })
       }
     }
-    if (f.kind === 'verify' && age <= FX_DUR.verify) {
+    // (an adapter that draws its own planets shows these on the planet itself: no badges here)
+    if (f.kind === 'verify' && age <= FX_DUR.verify && !o.subOrbs) {
       const p = posAt(f.lane, t)
       const q = posAt(f.target, t)
       if (p) {
@@ -374,7 +455,7 @@ function fxMarks(view, lanes, layoutAt, t, th, o) {
         if (q) under.push(`<line x1="${n(C + p.x)}" y1="${n(C + p.y)}" x2="${n(C + q.x)}" y2="${n(C + q.y)}" stroke="${th.ok}" stroke-width="1" stroke-dasharray="1.5 3" stroke-opacity="${n2(0.7 * (1 - prog(age, 0.5, 1.0)) * prog(age, 0, 0.2))}"/>`)
       }
     }
-    if (f.kind === 'correct' && f.target && f.target !== f.lane && age <= FX_DUR.correct) {
+    if (f.kind === 'correct' && f.target && f.target !== f.lane && age <= FX_DUR.correct && !o.subOrbs) {
       const q = posAt(f.target, t)
       if (q) {
         const k = io(clamp01(age / 0.45))
@@ -390,7 +471,7 @@ function fxMarks(view, lanes, layoutAt, t, th, o) {
       if (p && q) {
         over.push(flight(th, between(p, q), f.at, 0.75, t, c, 'meta', voidFor(f)))
         const fl = clamp01((age - 0.75) / 0.6)
-        if (fl > 0 && fl < 1) {
+        if (fl > 0 && fl < 1 && !o.subOrbs) {
           const qq = posAt(f.target, t) ?? q
           over.push(`<circle cx="${n(C + qq.x)}" cy="${n(C + qq.y)}" r="${n(PLANET * (1.4 + 2.4 * eo(fl)))}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity="${n2(0.9 * (1 - fl))}"/>`)
         }
@@ -426,19 +507,19 @@ function fxMarks(view, lanes, layoutAt, t, th, o) {
       const k = io(clamp01(age / 0.65))
       over.push(`<circle cx="${C}" cy="${C}" r="${n(lerp(ORB * 0.5, EPOCH_R, k))}" fill="none" stroke="${th.warn}" stroke-width="${n(2.6 - 1.6 * k)}" stroke-opacity="${n2(0.9 * (1 - prog(age, 0.45, FX_DUR.bump)))}"/>`)
     }
-    if (f.kind === 'rebind' && age <= FX_DUR.rebind) {
+    if (f.kind === 'rebind' && age <= FX_DUR.rebind && !o.subOrbs) {
       const p = posAt(f.lane, t)
       if (p) {
         const k = clamp01(age / FX_DUR.rebind)
         over.push(`<circle cx="${n(C + p.x)}" cy="${n(C + p.y)}" r="${n(PLANET * (1.3 + 1.8 * eo(k)))}" fill="none" stroke="${c}" stroke-width="1.4" stroke-dasharray="3 2" stroke-opacity="${n2(0.9 * (1 - k))}"/>`)
       }
     }
-    if (f.kind === 'think' && age <= 0.6 && lane && lane.since != null && Math.abs(f.at - lane.since) < 0.6) {
+    if (f.kind === 'think' && age <= 0.6 && lane && lane.since != null && Math.abs(f.at - lane.since) < 0.6 && !o.subOrbs) {
       // spawn: a ring opens at the orb's rim as the planet splits out
       const k = clamp01(age / 0.6)
       under.push(`<circle cx="${C}" cy="${C}" r="${n(ORB * 0.5 + 6 * eo(k))}" fill="none" stroke="${c}" stroke-width="1.2" stroke-opacity="${n2(0.6 * (1 - k))}"/>`)
     }
-    if (f.kind === 'retire' && age <= FX_DUR.retire + 0.4) {
+    if (f.kind === 'retire' && age <= FX_DUR.retire + 0.4 && !o.subOrbs) {
       const k = clamp01((age - 0.75) / 0.5)
       if (k > 0 && k < 1) under.push(`<circle cx="${C}" cy="${C}" r="${n(ORB * 0.5 + 2 - 4 * eo(k))}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity="${n2(0.8 * (1 - k))}"/>`)
     }
@@ -594,20 +675,29 @@ export function renderLaneOrbit(view, t, o = {}) {
   memo.set(t, layout)
   const call = view?.call ?? {}
   const state = call.state ?? 'idle'
-  const fx = fxMarks(view ?? {}, lanes, layoutAt, t, th, o)
+  // The layer seam: an orb adapter may draw the lanes itself (jarvis-orb draws them as its own sub-orbs); every
+  // other adapter gets lanes-kit's planets in the theme's style.
+  const subOrbs = Boolean(orbAdapter(o.orb, th).drawsPlanets)
+  const lo = subOrbs ? { ...o, subOrbs } : o
+  // an adapter that draws its own retire (jarvis-orb's clay) also says how the retiring lane's track follows it in
+  const retireTrack = subOrbs && !o.reduce ? orbAdapter(o.orb, th).retireTrack : null
+  const clearR = Math.min(...Object.values(ORBIT_R))
+  const followRetire = retireTrack
+    ? (i, p) => (lanes[i].retiredAt != null && ot >= lanes[i].retiredAt ? retireTrack(p.role, ot - lanes[i].retiredAt, orbitRadius(p.role), clearR) : null)
+    : null
+  const fx = fxMarks(view ?? {}, lanes, layoutAt, t, th, lo)
   // While a council sits, the council lane's planet unfolds into the seats (drawn by councilMarks).
   const seated = councilOpen(view ?? {}, t, o)
-  const planets = lanes.map((l, i) => {
-    const s = l.role === 'council' && seated > 0 ? { ...layout[i], split: layout[i].split * (1 - seated) } : layout[i]
-    return planetMarks(l, s, lanes, ot, th, o, t, fx.tug.get(l.id))
-  }).join('')
+  const seat = (l, i) => (l.role === 'council' && seated > 0 ? { ...layout[i], split: layout[i].split * (1 - seated) } : layout[i])
+  const planets = lanes.map((l, i) => (subOrbs ? planetHit(l, seat(l, i), th, fx.tug.get(l.id)) : planetMarks(l, seat(l, i), lanes, ot, th, o, t, fx.tug.get(l.id)))).join('')
+  const planetData = subOrbs ? lanes.map((l, i) => planetInfo(view ?? {}, l, seat(l, i), lanes, ot, th, o, t, fx.tug.get(l.id), i, layout[i].split)) : undefined
   const vh = o.compact ? VIEW : VIEW_H
   const h = Math.round((size * vh) / VIEW)
   return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes.length} lane${lanes.length === 1 ? '' : 's'}">` +
     frameMarks(view ?? {}, t, th, o, fx.landed) +
-    tracks(lanes, layout, th) +
+    tracks(lanes, layout, th, followRetire) +
     (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : '') +
-    voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at }) +
+    voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at, fx: view?.fx, lanes, ...(subOrbs ? { planets: planetData, extent: VIEW, clear: Math.min(...Object.values(ORBIT_R)) } : {}) }) +
     councilMarks(view ?? {}, t, th, o) +
     fx.under + planets + fx.over + '</svg>'
 }

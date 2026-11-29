@@ -25,6 +25,7 @@
     .cell .host { padding: 10px 12px 14px; }
     .cell .lk-panel[data-lk-theme='talk'] { background: #101010; border: 1px solid #2a2a2a; border-radius: 14px; }
     .cell .lk-panel[data-lk-theme='canvas'] { border-radius: 14px; }
+    .cell .lk-panel[data-lk-theme='jarvis'] { border: 1px solid rgba(140, 180, 230, 0.16); border-radius: 14px; }
     .cell .lk-panel[data-lk-theme='dash'] { border: 1px solid rgba(240, 220, 174, 0.18); border-radius: 14px; }
     .states { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
     .state { border-radius: 14px; overflow: hidden; border: 1px solid #222; display: flex; flex-direction: column; }
@@ -58,8 +59,12 @@
   <script type="module">
     import { THEME_NAMES, THEMES, mountLanesPanel, renderLaneOrbit, renderLaneRail, renderBlackboardFeed, renderCallLine } from '../dist/lanes-kit.js'
     import { SCENARIOS, STATES } from './scenarios.js'
+    import { chooseOrb } from './orbs.js'
 
     const q = new URLSearchParams(location.search)
+    // The jarvis theme's cell needs the three.js orb registered; ?orb=jarvis puts it in every cell and every state card.
+    const orb = await chooseOrb(q, 'jarvis')
+    const forced = q.has('orb') ? orb : undefined
     const sc = SCENARIOS[q.get('scenario')] ?? SCENARIOS['parallel-research']
     const sel = document.getElementById('scenario')
     for (const s of Object.values(SCENARIOS)) sel.add(new Option(`${s.title} · ${s.duration} s`, s.id, false, s.id === sc.id))
@@ -72,13 +77,13 @@
       cell.dataset.world = name
       cell.innerHTML = `<div class="label"><span>${THEMES[name].label}</span><em>${THEMES[name].blurb}</em></div><div class="host"></div>`
       grid.append(cell)
-      return mountLanesPanel(cell.querySelector('.host'), { theme: name, size: 230, max: 5 })
+      return mountLanesPanel(cell.querySelector('.host'), { theme: name, size: 230, max: 5, orb: forced })
     })
 
     // States strip: each card shows the orbit plus the part of the panel the state lives in.
     const FOCUS = { streaming: 'rail', rebind: 'rail', retire: 'rail', error: 'rail', blocked: 'rail', thinking: 'rail', spawn: 'rail', speaking: 'call' }
     const tsel = document.getElementById('stateTheme')
-    const stTheme = THEMES[q.get('stateTheme')] ? q.get('stateTheme') : 'talk'
+    const stTheme = THEMES[q.get('stateTheme')] ? q.get('stateTheme') : forced === 'jarvis-orb' ? 'jarvis' : 'talk'
     for (const n of THEME_NAMES) tsel.add(new Option(`states: ${THEMES[n].label}`, n, false, n === stTheme))
     tsel.onchange = () => { const u = new URL(location); u.searchParams.set('stateTheme', tsel.value); location = u }
     const statesEl = document.getElementById('states')
@@ -109,7 +114,7 @@
         const lt = (w % (c.st.duration + 0.8))
         const tt = Math.min(lt, c.st.duration)
         const v = c.st.viewAt(tt)
-        c.orbit.innerHTML = renderLaneOrbit(v, tt, { theme: stTheme, size: 200 })
+        c.orbit.innerHTML = renderLaneOrbit(v, tt, { theme: stTheme, size: 200, orb: forced })
         const f = FOCUS[c.id] ?? 'feed'
         const html = f === 'rail' ? renderLaneRail(v, tt, { theme: stTheme }) : f === 'call' ? renderCallLine(v, tt, { theme: stTheme }) : renderBlackboardFeed(v.feed, tt, { theme: stTheme, lanes: v.lanes, max: 2 })
         if (html !== c.last) { c.part.innerHTML = html; c.last = html }
