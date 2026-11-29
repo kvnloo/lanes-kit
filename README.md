@@ -169,9 +169,21 @@ mountLanesPanel(el, { theme: 'talk', orb: 'my-orb' })   // or set `orb` on a the
   | entity state changed | cyan flash + scale pulse | a draft is verified, a verdict lands (`verify`, `verdict`, `council-verdict`; entering `verified`) |
   | search executed | violet shift | held while the call is `thinking`, `searching`, `dispatching`, `working`, `escalating` or in `council`; an `escalate` fires it once |
   | context compressed | shrink, brighten, expand | the epoch bumps (barge-in, topic change) or the board shelves a council (`bump`, `council-close`; entering `barge-in`) |
-  | team dispatched | splits into sub-orbs | lanes spin up (their `since`, grouped within 1.5 s): a brief birth moment, then the lanes' own planets orbit |
+  | team dispatched | splits into sub-orbs | lanes spin up (their `since`, grouped within 1.5 s): the orb shrinks and each lane buds out of it as one of its sub-orbs, straight onto its ring |
   | (voice) | gentle breathing: the surface livens with a smoothed level | `speaking`, `answered` (a host can pass its own smoothed `level`) |
   | (error) | the alert overlay held, surface stilled | `error` |
+
+  **Lanes are its sub-orbs.** In a lane orbit this adapter draws the lanes itself (`drawsPlanets`): each
+  lane is one of the original's sub-orbs (same sphere, same shader material, bloom and displacement, about
+  0.15x the main orb), placed by lanes-kit's orbit maths (ring per role, fast lanes lap fastest) and leaving
+  a faint wake of the orb's own motes. The role only leans the orb's colours; lane states are the orb's own
+  reactions on the sub-orb: thinking = violet shift, verified = cyan flash, corrected / in conflict = red
+  overlay, a write = swell, stalled / refused = the original's disconnected grey. Every other adapter keeps
+  lanes-kit's planets.
+
+  **Size cap.** The orb's reactions keep their motion, but its silhouette passes through a soft knee: its
+  on-screen radius never exceeds ~1.1x its resting radius (`SIZE_CAP`; orb.js's own `entity_update` is
+  ~1.3x), and in an orbit it is sized to stay inside the innermost ring and its sub-orbs.
 
   Two looks of one shader: `demo` (default) is the orb in the project's README demo GIF, which matches the
   hero orb on its landing page (colours straight to the screen, horizontal bands, a pale cyan rim, a livelier

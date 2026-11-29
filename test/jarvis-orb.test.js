@@ -6,10 +6,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-import { JARVIS_MOOD, ORB_STATES, THEMES, orbAdapters, renderLaneOrbit, renderVoiceOrb } from '../src/index.js'
-import { ENTRY_REACTION, FX_REACTION, LOOKS, MOOD_OF, ORIGINAL, REACTIONS, SPEAK, TAU, burstAt, eventsOf, frameOf, isSpeaking, moodOf, voiceLevel } from '../src/adapters/jarvis-orb/mood.js'
+import { JARVIS_MOOD, ORBIT_R, ORB_STATES, THEMES, orbAdapters, renderLaneOrbit, renderVoiceOrb } from '../src/index.js'
+import { ENTRY_REACTION, FX_REACTION, LOOKS, MOOD_OF, ORIGINAL, REACTIONS, SIZE_CAP, SPEAK, SUB, TAU, burstAt, drawnOf, eventsOf, frameOf, isSpeaking, moodOf, restBound, voiceLevel } from '../src/adapters/jarvis-orb/mood.js'
 import { snoise } from '../src/adapters/jarvis-orb/noise.js'
-import { jarvisVectorAdapter } from '../src/adapters/jarvis-orb/adapter.js'
+import { createJarvisAdapter, jarvisVectorAdapter } from '../src/adapters/jarvis-orb/adapter.js'
+import { SCENARIOS } from '../demo/scenarios.js'
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} vs ${b}`)
 const root = new URL('../', import.meta.url)
@@ -214,6 +215,127 @@ test('inside the lane orbit the orb reacts to the board: a landed draft absorbs,
   // other orb families ignore the board events: unchanged by them
   const plain = v => renderLaneOrbit(v, 3.4, { theme: 'talk' })
   assert.equal(plain(view([{ kind: 'verify', at: 3, lane: 'a', target: 'a' }])).includes('data-orb-reaction'), false)
+})
+
+// ---------------------------------------------------------------- size cap
+
+/** The main blob's silhouette in a vector LaneOrbit frame (the shader's own noise on the rim): its max radius. */
+const C0 = 144
+function blobRadius(svg) {
+  const d = /<path d="(M[^"]+)" fill="url\(#jv[^"]*b\)"/.exec(svg)?.[1]
+  assert.ok(d, 'the main rim path is drawn')
+  let r = 0
+  for (const m of d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)) r = Math.max(r, Math.hypot(Number(m[1]) - C0, Number(m[2]) - C0))
+  return r
+}
+
+test('size cap: the drawn envelope never passes SIZE_CAP x rest, for every reaction, state and the voice', () => {
+  const look = LOOKS.demo
+  const rest = restBound(look) * look.size
+  let worst = 0
+  const lanes = [{ id: 'a', since: 3 }, { id: 'b', since: 3.3 }]
+  for (const state of ['idle', 'listening', 'thinking', 'speaking', 'verified', 'corrected', 'barge-in', 'error']) {
+    for (const kind of [null, 'packet', 'conflict', 'verify', 'escalate', 'bump']) {
+      for (let t = 2; t < 9; t += 0.05) {
+        const f = frameOf(state, t, { prev: 'idle', since: 2.5, fx: kind ? [{ kind, at: 3 }, { kind, at: 3.4 }] : [], lanes })
+        const d = drawnOf(f, look)
+        worst = Math.max(worst, (d.scale * (0.75 + d.displacement * 1.05)) / rest)
+      }
+    }
+  }
+  assert.ok(worst <= SIZE_CAP + 1e-9, `envelope ${worst.toFixed(3)} <= ${SIZE_CAP}`)
+  assert.ok(worst > 1.08, `the reactions still swell (${worst.toFixed(3)})`)
+  // small motion (breathing) passes untouched
+  const f = frameOf('idle', 20)
+  close(drawnOf(f, look).scale, f.scale * look.size, 0.004)
+})
+
+test('size cap, measured: across whole scenarios the blob\'s on-screen radius stays <= 1.15x idle and inside the inner ring', () => {
+  for (const id of ['ci-triage', 'parallel-research', 'interrupt-storm']) {
+    const sc = SCENARIOS[id]
+    for (const compact of [false, true]) {
+      const rows = []
+      for (let t = 0; t <= sc.duration; t += 0.1) {
+        const svg = renderLaneOrbit(sc.viewAt(t), t, { theme: 'jarvis', compact })
+        rows.push({ r: blobRadius(svg), idle: /data-orb="idle"[^>]*data-orb-reaction="none"/.test(svg) })
+      }
+      const idle = rows.filter(r => r.idle).map(r => r.r).sort((a, b) => a - b)
+      const idleR = idle.length ? idle[Math.floor(idle.length / 2)] : Math.min(...rows.map(r => r.r))
+      const max = Math.max(...rows.map(r => r.r))
+      assert.ok(max / idleR <= 1.15, `${id}${compact ? ' (phone)' : ''}: max/idle ${(max / idleR).toFixed(3)} (idle ${idleR.toFixed(1)}, max ${max.toFixed(1)})`)
+      // the sub-orbs on the innermost ring stay clear of it: ring radius minus a sub-orb's radius
+      const k = (compact ? 84 * 1.12 : 84) / 2 / 0.75
+      assert.ok(max < Math.min(...Object.values(ORBIT_R)) - SUB.r * SUB.scale * k, `${id}: the blob (${max.toFixed(1)}) never reaches the inner ring's sub-orbs`)
+    }
+  }
+})
+
+// ---------------------------------------------------------------- planets = the original's sub-orbs
+
+test('jarvis planets: the adapter draws every lane as one of the original\'s sub-orbs; other orb families keep lanes-kit planets', () => {
+  const lanes = [
+    { id: 'f', role: 'fast', state: 'thinking', since: 0.2, stateAt: 0.2 },
+    { id: 's', role: 'small', state: 'answered', since: 0.3, stateAt: 2 },
+    { id: 'l', role: 'large', state: 'verified', since: 0.4, stateAt: 2.5 }
+  ]
+  const view = { call: { state: 'thinking', prev: 'listening', at: 0.1 }, lanes, fx: [{ kind: 'verify', at: 5.6, lane: 'l', target: 's' }], epoch: 0 }
+  const svg = renderLaneOrbit(view, 6, { theme: 'jarvis' })
+  assert.match(svg, /data-planets="sub-orbs" data-sub-orbs="3"/)
+  assert.equal((svg.match(/class="lk-planet"[^>]*data-planet="sub-orb"/g) ?? []).length, 3, 'one hit target per lane, kept in the layer')
+  assert.ok(!/stroke-dasharray="[\d.]+ [\d.]+" transform="rotate\(-90/.test(svg), 'no lanes-kit badge arcs on the planets')
+  // the WebGL path gets the sub-orbs: spy on the frame source
+  let got = null
+  const spy = createJarvisAdapter({ name: 'jarvis-orb', frame: (f, look, L, half, subs) => { got = { f, L, half, subs }; return 'data:image/png;base64,AA==' } })
+  const was = orbAdapters['jarvis-orb']
+  orbAdapters['jarvis-orb'] = spy
+  try { renderLaneOrbit(view, 6, { theme: 'jarvis' }) } finally { orbAdapters['jarvis-orb'] = was }
+  assert.equal(got.subs.length, 3)
+  assert.equal(got.L, 288, 'the frame covers the whole orbit')
+  assert.deepEqual(got.f.subs, [], 'no stand-in dispatch sub-orbs: the lanes are the sub-orbs')
+  const k = 84 / 2 / 0.75
+  for (const [i, lane] of lanes.entries()) {
+    const s = got.subs[i]
+    close(Math.hypot(s.x, s.y) * k, ORBIT_R[lane.role], 0.5)
+    assert.ok(s.s > 0.4 && s.s < 0.8, `orb.js sub-orb scale ${s.s}`)
+    assert.ok(SUB.r * s.s / 0.75 >= 0.12 && SUB.r * s.s / 0.75 <= 0.2, 'a sub-orb is 0.12-0.2x the main radius')
+  }
+  assert.ok(got.subs[0].cue.busy > 0.99, 'a thinking lane takes the violet shift')
+  assert.ok(got.subs[2].cue.flash > 0.5, 'a verifying lane flashes cyan')
+  assert.ok(got.subs[0].wake.length > 0 && got.subs[0].wake[0].a > got.subs[0].wake.at(-1).a, 'a mote wake that fades')
+  // the role leans the orb's colours but keeps its gradient: colour1 != colour2 and both stay close to the look's
+  assert.notDeepEqual(got.subs[1].color1, got.subs[1].color2)
+  // another orb family: lanes-kit's own planets and badges, no sub-orbs
+  const talk = renderLaneOrbit(view, 6, { theme: 'talk' })
+  assert.ok(!/data-planet="sub-orb"/.test(talk) && !/data-planets=/.test(talk))
+  assert.match(talk, /class="lk-planet"/)
+})
+
+test('jarvis planets: fast lanes visibly faster, the split buds straight out of the orb onto the ring (continuous)', () => {
+  const lanes = [{ id: 'f', role: 'fast', state: 'idle', since: 1 }, { id: 'l', role: 'large', state: 'idle', since: 1 }]
+  const view = { call: { state: 'dispatching', prev: 'idle', at: 0.9 }, lanes, fx: [], epoch: 0 }
+  const at = t => {
+    let subs = null
+    const spy = createJarvisAdapter({ name: 'jarvis-orb', frame: (f, look, L, half, s) => { subs = s; return 'data:image/png;base64,AA==' } })
+    const was = orbAdapters['jarvis-orb']
+    orbAdapters['jarvis-orb'] = spy
+    try { renderLaneOrbit(view, t, { theme: 'jarvis' }) } finally { orbAdapters['jarvis-orb'] = was }
+    return subs
+  }
+  const ang = s => Math.atan2(s.y, s.x)
+  const d = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
+  const a0 = at(6), a1 = at(6.2)
+  assert.ok(d(ang(a1[0]), ang(a0[0])) > 2 * d(ang(a1[1]), ang(a0[1])), 'the fast sub-orb sweeps more angle')
+  // split: starts inside the orb, small, and moves out frame by frame without jumps
+  const first = at(1.02)[0]
+  assert.ok(Math.hypot(first.x, first.y) < 0.75 && first.s < SUB.scale * 0.5, 'buds from inside the orb')
+  let prev = null
+  for (let t = 1; t < 3; t += 1 / 30) {
+    const s = at(t)[1]
+    // (the theme's spring is quick at the start, ~0.3 world units per 30 fps frame, but never a jump or a swap)
+    if (prev) assert.ok(Math.hypot(s.x - prev.x, s.y - prev.y) < 0.4 && Math.abs(s.s - prev.s) < 0.1 && s.alpha > 0, `continuous at ${t.toFixed(2)}`)
+    prev = s
+  }
+  assert.ok(Math.abs(at(3)[1].s - SUB.scale) < 0.02, 'settles at the sub-orb size on its ring')
 })
 
 test('dist: the core carries no three.js; the jarvis adapter bundle is self-contained and carries the original\'s licence', () => {

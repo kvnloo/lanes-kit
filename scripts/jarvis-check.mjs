@@ -181,6 +181,55 @@ try {
     check(r.orbBad.length === 0, `${name} (?orb=jarvis): the orbit (orb + lanes) is byte-identical on a repeat seek, in any order ${JSON.stringify(r.orbBad)}`)
     check(r.panelBad.length === 0, `${name} (?orb=jarvis): the whole panel matches on a repeat seek (noise <= 12 levels: ${r.panelNoise}) ${JSON.stringify(r.panelBad)}`)
   }
+  // In the lane orbit: the lanes are the original's sub-orbs (lit in the WebGL frame where each planet is, no
+  // lanes-kit planet bodies), and the blob's on-screen radius stays <= 1.15x its idle radius over a whole scenario.
+  for (const [name, vp] of [['desktop', { viewport: { width: 1440, height: 900 } }], ['phone', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }]]) {
+    const p = await browser.newPage(vp)
+    p.on('pageerror', e => errors.push(String(e)))
+    await p.goto(`${base}/demo/?capture&orb=jarvis&scenario=ci-triage`)
+    await p.waitForFunction(() => window.__lanesKit && window.__jarvisOrb)
+    const rows = []
+    for (let t = 0; t <= 28; t += 0.25) {
+      await p.evaluate(s => window.__lanesKit.seek(s), t)
+      rows.push(await p.evaluate(async () => {
+        const svg = [...document.querySelectorAll('.lk-orbit')].find(s => s.getBoundingClientRect().width > 0)
+        const g = svg.querySelector('[data-orb]')
+        const im = g.querySelector('image')
+        const img = new Image(); img.src = im.getAttribute('href'); await img.decode()
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
+        const x = c.getContext('2d'); x.drawImage(img, 0, 0)
+        const d = x.getImageData(0, 0, c.width, c.height).data
+        const W = c.width
+        const ix = Number(im.getAttribute('x')), iy = Number(im.getAttribute('y')), iw = Number(im.getAttribute('width'))
+        const hits = [...svg.querySelectorAll('.lk-planet')]
+        const pl = hits.map(h => h.querySelector('circle')).filter(Boolean).map(e => ({ x: (Number(e.getAttribute('cx')) - ix) / iw * W, y: (Number(e.getAttribute('cy')) - iy) / iw * W, r: (Number(e.getAttribute('r')) + 1.5) / iw * W }))
+        // the blob: from the centre along 180 rays until alpha < 128 or a planet
+        let r = 0
+        for (let a = 0; a < 180; a++) {
+          const th = (a / 180) * Math.PI * 2
+          for (let k = 0; k < W / 2; k++) {
+            const px = Math.round(W / 2 + Math.cos(th) * k), py = Math.round(W / 2 + Math.sin(th) * k)
+            if (pl.some(q => Math.hypot(px - q.x, py - q.y) < q.r) || d[(py * W + px) * 4 + 3] < 128) break
+            r = Math.max(r, k)
+          }
+        }
+        // each planet's spot in the WebGL frame is lit (the sub-orb is drawn there)
+        const lit = pl.map(q => { let m = 0; for (let yy = -3; yy <= 3; yy++) for (let xx = -3; xx <= 3; xx++) { const px = Math.round(q.x + xx), py = Math.round(q.y + yy); if (px >= 0 && py >= 0 && px < W && py < W) m = Math.max(m, d[(py * W + px) * 4 + 3]) } return m })
+        return { state: g.dataset.orb, reaction: g.dataset.orbReaction, r: r / W * iw, planets: g.dataset.planets, subs: Number(g.dataset.subOrbs ?? 0), hits: hits.length, subOrbHits: svg.querySelectorAll('.lk-planet[data-planet="sub-orb"]').length, lit, bodies: svg.querySelectorAll('.lk-planet circle:not([fill-opacity="0"]), .lk-planet path, .lk-planet rect').length }
+      }))
+    }
+    await p.close()
+    const idle = rows.filter(r => r.state === 'idle' && r.reaction === 'none').map(r => r.r).sort((a, b) => a - b)
+    const idleR = idle[Math.floor(idle.length / 2)]
+    const max = rows.reduce((m, r) => (r.r > m.r ? r : m), rows[0])
+    check(idle.length > 3 && max.r / idleR <= 1.15, `${name}: the blob's on-screen radius stays <= 1.15x idle across ci-triage (max ${(max.r / idleR).toFixed(3)} at ${max.state}/${max.reaction}, idle ${idleR?.toFixed(1)} units)`)
+    check(max.r < 60 - 6, `${name}: the blob never reaches the inner ring's sub-orbs (max radius ${max.r.toFixed(1)} units, ring 60)`)
+    const withLanes = rows.filter(r => r.hits > 0)
+    check(withLanes.length > 10 && withLanes.every(r => r.planets === 'sub-orbs' && r.subOrbHits === r.hits && r.bodies === 0), `${name}: every lane is drawn as the original's sub-orb (no lanes-kit planet bodies) ${JSON.stringify(withLanes.find(r => !(r.planets === 'sub-orbs' && r.subOrbHits === r.hits && r.bodies === 0)) ?? {})}`)
+    const spots = withLanes.flatMap(r => r.lit)
+    check(spots.filter(a => a > 60).length / spots.length > 0.9, `${name}: the sub-orbs are lit in the WebGL frame where the planets are (${spots.filter(a => a > 60).length}/${spots.length})`)
+  }
+
   check(errors.length === 0, `no page errors ${errors.slice(0, 3).join(' | ')}`)
   writeFileSync(join(out, 'jarvis-check.json'), JSON.stringify({ passed, failed, report: { ...report, states: Object.fromEntries(Object.entries(report.states).map(([k, v]) => [k, { ...v, hash: undefined }])) } }, null, 2))
 } finally {

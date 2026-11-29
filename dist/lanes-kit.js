@@ -489,13 +489,13 @@ var SEG = HOLD + MORPH;
 var frameMorph = (size, t, o) => {
   const K = CYCLE.length;
   const tc = t % (SEG * K);
-  const held = o.shape != null && o.shape >= 0 && o.shape < K ? Math.floor(o.shape) : -1;
-  const k = held >= 0 ? held : Math.floor(tc / SEG);
-  const local = held >= 0 ? t % SEG : tc - k * SEG;
-  const m = held >= 0 ? 0 : local > HOLD ? smoothE((local - HOLD) / MORPH) : 0;
+  const held2 = o.shape != null && o.shape >= 0 && o.shape < K ? Math.floor(o.shape) : -1;
+  const k = held2 >= 0 ? held2 : Math.floor(tc / SEG);
+  const local = held2 >= 0 ? t % SEG : tc - k * SEG;
+  const m = held2 >= 0 ? 0 : local > HOLD ? smoothE((local - HOLD) / MORPH) : 0;
   const sprd = o.spread ?? 1;
   const pA = CYCLE[k];
-  const pB = held >= 0 ? pA : CYCLE[(k + 1) % K];
+  const pB = held2 >= 0 ? pA : CYCLE[(k + 1) % K];
   const M = 160;
   const pts = [];
   for (let i = 0; i < M; i++) {
@@ -1226,9 +1226,9 @@ var STILL_T = 3.1;
 var DISPATCH_GAP = 1.5;
 var HORIZON = 9;
 var target = (mood, reaction) => {
-  const held = { ...REST, ...HELD[mood] };
-  if (!reaction) return held;
-  return { ...held, ...REACTIONS[reaction].set, calm: 0 };
+  const held2 = { ...REST, ...HELD[mood] };
+  if (!reaction) return held2;
+  return { ...held2, ...REACTIONS[reaction].set, calm: 0 };
 };
 function voiceLevel(t) {
   const v = 0.5 + 0.22 * Math.sin(t * 2.1 * 1.7) + 0.16 * Math.sin(t * 3.7 * 1.1 + 1.3) + 0.12 * Math.sin(t * 5.3 * 0.9 + 0.4);
@@ -1302,7 +1302,7 @@ function frameOf2(state, t, o = {}) {
   f.scale += SPEAK.scale * f.level * speak;
   f.rotY = t * ORIGINAL.spin.y;
   f.rotX = Math.sin(t * ORIGINAL.spin.x) * ORIGINAL.spin.xAmp;
-  const sp = [...windows].reverse().find((e) => e.r === "split" && e.at <= t && t - e.at < REACTIONS.split.dur + 0.6);
+  const sp = o.planets ? null : [...windows].reverse().find((e) => e.r === "split" && e.at <= t && t - e.at < REACTIONS.split.dur + 0.6);
   f.subs = [];
   if (sp) {
     const age = t - sp.at;
@@ -1335,6 +1335,69 @@ var LOOKS = Object.freeze({
 var lookOf = (th) => LOOKS[th?.jarvis?.look] ?? LOOKS.demo;
 var glowOf = (f, look) => ORIGINAL.idle.glow + (f.glow - ORIGINAL.idle.glow) * look.glowGain;
 var displacementOf = (f, look) => Math.max(0, look.restDisplacement + (f.displacement - ORIGINAL.idle.displacement) * look.dispGain);
+var ORB_RADIUS = 0.75;
+var NOISE_PEAK = 1.05;
+var restBound = (look) => ORB_RADIUS + look.restDisplacement * NOISE_PEAK;
+var SIZE_CAP = 1.1;
+var knee = (x) => x <= 1 ? x : 1 + (SIZE_CAP - 1) * Math.tanh((x - 1) / (SIZE_CAP - 1));
+function drawnOf(f, look) {
+  const displacement = displacementOf(f, look);
+  const x = f.scale * (ORB_RADIUS + displacement * NOISE_PEAK) / restBound(look);
+  return { scale: f.scale * (knee(x) / x) * look.size, displacement };
+}
+var SUB = Object.freeze({ r: 0.2, segments: 48, scale: 0.55, displacement: 0.06 });
+var DISCONNECTED = Object.freeze({ color1: 5592422, color2: 4473941, glow: 5596791 });
+var SUB_TINT = Object.freeze({ color1: 0.24, color2: 0.18, glow: 0.4 });
+function orbitOrbSize(look, clear) {
+  const room = clear - SUB.r * SUB.scale * 1.15 - 0.05;
+  return Math.min(1, room / ((SIZE_CAP + 0.03) * restBound(look)));
+}
+var held = (age, dur = Infinity) => age == null || age < 0 ? 0 : 1 - Math.exp(-age / TAU2) - (age > dur ? 1 - Math.exp(-(age - dur) / TAU2) : 0);
+var inState = (p, pred) => {
+  const age = p.stateAt == null ? Infinity : p.t - p.stateAt;
+  if (pred(p.state)) return held(age);
+  return pred(p.prevState) && p.stateAt != null ? Math.exp(-Math.max(0, age) / TAU2) : 0;
+};
+var isStalled = (s) => s === "timeout" || s === "failed";
+function subOrbOf(p, look) {
+  const ages = p.ages ?? {};
+  const busy = Math.max(inState(p, (s2) => s2 === "thinking"), held(ages.escalate, 1.2));
+  const flash = held(ages.verify, 1.2);
+  const write = held(ages.write, 0.6);
+  const alert = Math.min(1, Math.max(held(ages.correct, 1.6), p.conflict ?? 0));
+  let grey = p.parked ? 1 : inState(p, isStalled);
+  if (p.blocked) grey = Math.max(grey, 0.8 * inState(p, (s2) => s2 === "blocked"));
+  if (p.away) grey = Math.max(grey, 0.6);
+  const emerge = (p.born == null ? 1 : io(clamp01(p.born / 0.8))) * (p.retiring ? clamp01(Math.min(1, p.split) * 1.4) : 1);
+  const s = SUB.scale * emerge * (1 - 0.1 * busy + 0.1 * write + 0.05 * alert + 0.15 * flash) * (1 - 0.2 * grey);
+  const displacement = SUB.displacement * (1 + 0.6 * busy + 0.9 * alert + 0.8 * flash + 0.5 * write) * (1 - 0.6 * grey);
+  const glow = 0.3 + 0.4 * Math.max(busy, flash, write, alert) - 0.2 * grey;
+  const col = colorsOf({ violet: busy * (1 - flash), flash }, look);
+  const tint = hex3(p.tint);
+  const lean = (c, k) => mix3(c, tint, k);
+  const g3 = (h) => hex3(h);
+  const greyed = (c, h) => mix3(c, g3(h), grey);
+  const wake = (p.wake ?? []).map((q, j, all) => {
+    const k = 1 - j / Math.max(1, all.length);
+    return { x: q.x, y: q.y, a: 0.9 * k * clamp01(q.split * 1.6) * p.a * (1 - 0.7 * grey), size: 0.5 + 0.5 * k };
+  });
+  return {
+    x: p.x,
+    y: p.y,
+    s,
+    displacement,
+    glow,
+    alertMix: 0.8 * alert,
+    phase: p.i * 5.3,
+    color1: greyed(lean(col.color1, SUB_TINT.color1), DISCONNECTED.color1),
+    color2: greyed(lean(col.color2, SUB_TINT.color2), DISCONNECTED.color2),
+    glowColor: greyed(lean(col.glow, SUB_TINT.glow), DISCONNECTED.glow),
+    alert: col.alert,
+    alpha: p.a * (p.blocked ? 1 - 0.5 * inState(p, (st) => st === "blocked") : 1) * (p.away ? 0.5 : 1),
+    cue: { busy, flash, write, alert, grey },
+    wake
+  };
+}
 function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -1535,19 +1598,21 @@ function shade(p, f, col, look) {
 function vectorMarks2(f, look, o) {
   const { cx, cy, L, id } = o;
   raw = look.pipeline === "raw";
-  const k = L / 2 / HALF_VIEW;
+  const k = L / 2 / (o.half ?? HALF_VIEW);
   const map = (x, y) => [cx + x * k, cy - y * k];
   const col = colorsOf(f, look);
   const glow = toLin(col.glow);
   const out = [];
-  const disp = displacementOf(f, look);
+  const drawn = drawnOf(f, look);
+  const disp = drawn.displacement;
+  const size = drawn.scale / f.scale;
   const bloomA = Math.min(0.9, f.bloom * look.bloom * 1.6);
   const dirObj = [3 / 5, 4 / 5, 0];
   const dv = rot(dirObj, f.rotX, f.rotY);
   const len = Math.hypot(dv[0], dv[1]) || 1;
   const ux = dv[0] / len;
   const uy = dv[1] / len;
-  const R = ORB_R * f.scale * look.size;
+  const R = ORB_R * f.scale * size;
   const stops = [];
   for (let i = 0; i <= 12; i++) {
     const s = -1 + i / 12 * 2;
@@ -1565,12 +1630,31 @@ function vectorMarks2(f, look, o) {
     const [sx, sy] = map(x * (CAM / (CAM - z)), y * (CAM / (CAM - z)));
     out.push(`<circle cx="${n(sx)}" cy="${n(sy)}" r="${n2(Math.max(0.35, look.dust * k * 0.9))}" fill="${mote}" fill-opacity="${n2(look.dustOpacity)}"/>`);
   }
-  const rim = rimPath(ORB_R, disp, f.scale * look.size, f.t, f.rotX, f.rotY, map);
+  const rim = rimPath(ORB_R, disp, drawn.scale, f.t, f.rotX, f.rotY, map);
   out.push(`<path d="${rim}" fill="url(#${id}b)" fill-opacity="${n2(look.alpha)}"/>`, `<path d="${rim}" fill="url(#${id}r)"/>`);
   for (const s of f.subs) {
     const p = rimPath(0.2, 0.06, s.s, f.t, f.rotX, f.rotY, map, s.x, s.y);
     out.push(`<path d="${p}" fill="url(#${id}b)" fill-opacity="${n2(look.alpha)}"/>`);
   }
+  ;
+  (o.subs ?? []).forEach((s, i) => {
+    for (const q of s.wake) {
+      if (q.a < 0.01) continue;
+      const [wx, wy] = map(q.x, q.y);
+      out.push(`<circle cx="${n(wx)}" cy="${n(wy)}" r="${n2(Math.max(0.4, look.dust * k * 0.9 * (0.6 + q.size)))}" fill="${css(toLin(s.glowColor))}" fill-opacity="${n2(Math.min(1, q.a))}"/>`);
+    }
+    if (s.s <= 1e-4 || s.alpha <= 3e-3) return;
+    const [sx, sy] = map(s.x, s.y);
+    const sr = 0.2 * s.s * k;
+    const sf = { ...f, t: f.t + s.phase, alertMix: s.alertMix, glow: s.glow };
+    const sc = { color1: s.color1, color2: s.color2, glow: s.glowColor, alert: s.alert };
+    const mid = shade([0, 0, 0.2], sf, sc, look);
+    const top = shade([0, 0.2, 0], sf, sc, look);
+    out.push(
+      `<defs><radialGradient id="${id}s${i}" gradientUnits="userSpaceOnUse" cx="${n(sx)}" cy="${n(sy - sr * 0.2)}" r="${n(sr * 1.15)}"><stop offset="0.3" stop-color="${css(mid)}"/><stop offset="1" stop-color="${css(top)}"/></radialGradient></defs>`,
+      `<path d="${rimPath(0.2, s.displacement, s.s, f.t + s.phase, 0, 0, map, s.x, s.y)}" fill="url(#${id}s${i})" fill-opacity="${n2(look.alpha * s.alpha)}"/>`
+    );
+  });
   const pc = css(toLin([128 / 255, 224 / 255, 1]));
   for (const [x, y, z, a] of burstAt(f.burst)) {
     if (a < 0.02) continue;
@@ -1583,32 +1667,44 @@ var CAM = 3;
 
 // src/adapters/jarvis-orb/adapter.js
 var SPREAD = HALF_VIEW / ORB_R;
+var unitsPerWorld = (size) => size / 2 / ORB_R;
+function subOrbsOf(planets, size, look) {
+  const k = unitsPerWorld(size);
+  return planets.map((p) => subOrbOf({ ...p, x: p.x / k, y: -p.y / k, wake: (p.wake ?? []).map((q) => ({ x: q.x / k, y: -q.y / k, split: q.split })) }, look));
+}
 function createJarvisAdapter({ name = "jarvis-orb", frame = null } = {}) {
   const memo = /* @__PURE__ */ new Map();
   return {
     name,
-    ethos: "A noise-displaced, morphing iridescent blob (cyan / blue / violet bands, soft fresnel glow, bloom) with faint dust, that shows what the brain is doing: particles absorb when something is saved, a red pulse on a contradiction, a cyan flash when state changes, a violet shift while searching, shrink-and-expand when context compresses, sub-orbs when a team is dispatched. The layer maps lanes-kit events onto those reactions and adds a voice breath; it never restyles the orb.",
+    ethos: "A noise-displaced, morphing iridescent blob (cyan / blue / violet bands, soft fresnel glow, bloom) with faint dust, that shows what the brain is doing: particles absorb when something is saved, a red pulse on a contradiction, a cyan flash when state changes, a violet shift while searching, shrink-and-expand when context compresses, sub-orbs when a team is dispatched. The layer maps lanes-kit events onto those reactions and adds a voice breath; it never restyles the orb. Its lanes are its own sub-orbs.",
     modeOf: (state) => `jarvis-${moodOf(state)}`,
     pad: (size) => size * (SPREAD - 1) * 0.5,
+    /** Inside a LaneOrbit the lanes are drawn by marks() as the original's sub-orbs (see orbit.js). */
+    drawsPlanets: true,
     clearCache: () => memo.clear(),
     /**
      * @param {string} state call state
      * @param {number} t seconds
-     * @param {{cx:number, cy:number, size:number, theme:object, reduce?:boolean, prev?:string, since?:number, fx?:object[], lanes?:object[], level?:number}} o
+     * @param {{cx:number, cy:number, size:number, theme:object, reduce?:boolean, prev?:string, since?:number, fx?:object[], lanes?:object[], level?:number, planets?:object[], extent?:number}} o
+     *   `planets` (from orbit.js) = the lanes to draw as sub-orbs, `extent` = the square they need (user units)
      */
     marks(state, t, o) {
-      const look = lookOf(o.theme);
-      const f = frameOf2(state, t, { prev: o.prev, since: o.since, fx: o.fx, lanes: o.lanes, reduce: o.reduce, level: o.level });
-      const L = o.size * SPREAD;
-      const key2 = JSON.stringify([f, L, o.cx, o.cy, o.theme?.name, o.theme?.jarvis?.look]);
+      const orbit = Array.isArray(o.planets);
+      const base = lookOf(o.theme);
+      const look = orbit ? { ...base, size: base.size * orbitOrbSize(base, (o.clear ?? Infinity) / unitsPerWorld(o.size)) } : base;
+      const f = frameOf2(state, t, { prev: o.prev, since: o.since, fx: o.fx, lanes: o.lanes, reduce: o.reduce, level: o.level, planets: orbit });
+      const L = orbit ? Math.max(o.extent ?? 0, o.size * SPREAD) : o.size * SPREAD;
+      const half = L / 2 / unitsPerWorld(o.size);
+      const subs = orbit ? subOrbsOf(o.planets, o.size, look) : [];
+      const key2 = JSON.stringify([f, subs, L, o.cx, o.cy, o.theme?.name, o.theme?.jarvis?.look]);
       let body2 = memo.get(key2);
       if (body2 === void 0) {
-        const url = frame ? frame(f, look, L) : null;
-        body2 = url ? `<image href="${url}" x="${n(o.cx - L / 2)}" y="${n(o.cy - L / 2)}" width="${n(L)}" height="${n(L)}" preserveAspectRatio="none"/>` : vectorMarks2(f, look, { cx: o.cx, cy: o.cy, L, id: `jv${Math.round(o.cx)}x${Math.round(o.cy)}` });
+        const url = frame ? frame(f, look, L, half, subs) : null;
+        body2 = url ? `<image href="${url}" x="${n(o.cx - L / 2)}" y="${n(o.cy - L / 2)}" width="${n(L)}" height="${n(L)}" preserveAspectRatio="none"/>` : vectorMarks2(f, look, { cx: o.cx, cy: o.cy, L, half, subs, id: `jv${Math.round(o.cx)}x${Math.round(o.cy)}` });
         if (memo.size > 6) memo.delete(memo.keys().next().value);
         memo.set(key2, body2);
       }
-      return `<g data-orb="${state}" data-orb-mode="${this.modeOf(state)}" data-orb-mood="${f.mood}" data-orb-reaction="${f.reaction ?? "none"}">${body2}</g>`;
+      return `<g data-orb="${state}" data-orb-mode="${this.modeOf(state)}" data-orb-mood="${f.mood}" data-orb-reaction="${f.reaction ?? "none"}"${orbit ? ` data-planets="sub-orbs" data-sub-orbs="${subs.filter((s) => s.s > 1e-4).length}"` : ""}>${body2}</g>`;
     }
   };
 }
@@ -2311,6 +2407,69 @@ function planetMarks(lane, s, lanes2, t, th, o, st, tug) {
   }
   return `<g class="lk-planet" data-lane="${esc(lane.id)}" data-state="${esc(lane.state ?? "idle")}" opacity="${n2(a)}">${title}${out.join("")}</g>`;
 }
+function conflictK(fx, id, t) {
+  let best = 0;
+  for (const f of fx) {
+    if (f.kind !== "conflict" || !f.target || f.lane !== id && f.target !== id || f.at > t) continue;
+    const endF = fx.find((x) => (x.kind === "council-verdict" || x.kind === "council-close" || x.kind === "bump") && x.at > f.at);
+    const end = endF ? endF.at : f.at + 4;
+    best = Math.max(best, io(clamp01((t - f.at) / 0.45)) * (1 - io(clamp01((t - end) / 0.45))));
+  }
+  return best;
+}
+function lastAge(fx, t, match, win2 = 4) {
+  let age = null;
+  for (const f of fx) if (f.at <= t && t - f.at < win2 && match(f)) age = age == null ? t - f.at : Math.min(age, t - f.at);
+  return age;
+}
+function planetInfo(view, lane, s, lanes2, t, th, o, st, tug, i) {
+  const fx = view.fx ?? [];
+  const m = th.motion;
+  const stalled = (lane.hold ?? []).some(([h0, h1]) => st >= h0 && (h1 == null || st < h1));
+  const busy = lane.state === "thinking";
+  const wake = [];
+  if (!s.parked && !lane.away && !o.reduce && !o.paused && !stalled) {
+    const stretch = Math.sqrt(angularSpeed(lane.role) / angularSpeed("fast"));
+    const count = Math.round(m.trail * (busy ? 1.6 : 1));
+    for (let k = 1; k <= count; k++) wake.push(trailPoint(lane, lanes2, t, k * m.trailDt * stretch, st, m));
+  }
+  return {
+    id: lane.id,
+    i,
+    role: lane.role,
+    tint: parseInt(roleTint(th, lane.role).slice(1), 16),
+    x: s.x + (tug?.x ?? 0),
+    y: s.y + (tug?.y ?? 0),
+    split: s.split,
+    a: clamp01(s.split * 1.6),
+    t: st,
+    state: lane.state ?? "idle",
+    prevState: lane.prevState ?? null,
+    stateAt: lane.stateAt ?? null,
+    born: lane.since != null ? st - lane.since : null,
+    retiring: lane.retiredAt != null && st >= lane.retiredAt,
+    parked: Boolean(s.parked),
+    away: Boolean(lane.away),
+    blocked: lane.state === "blocked",
+    stalled,
+    conflict: o.reduce ? 0 : conflictK(fx, lane.id, st),
+    ages: o.reduce ? {} : {
+      verify: lastAge(fx, st, (f) => f.kind === "verify" && f.lane === lane.id),
+      correct: lastAge(fx, st, (f) => f.kind === "correct" && (f.target ?? f.lane) === lane.id),
+      escalate: lastAge(fx, st, (f) => f.kind === "escalate" && f.target === lane.id),
+      write: lane.pulseAt != null && st >= lane.pulseAt && st - lane.pulseAt < 4 ? st - lane.pulseAt : null
+    },
+    wake: wake.map((q) => ({ x: q.x, y: q.y, split: q.split }))
+  };
+}
+function planetHit(lane, s, th, tug) {
+  const a = clamp01(s.split * 1.6);
+  if (a <= 3e-3) return "";
+  const x = C + s.x + (tug?.x ?? 0);
+  const y = C + s.y + (tug?.y ?? 0);
+  const title = `<title>${esc(lane.role.toUpperCase())} \xB7 ${esc(lane.label ?? lane.id)} \xB7 ${esc(lane.state ?? "idle")}</title>`;
+  return `<g class="lk-planet" data-lane="${esc(lane.id)}" data-state="${esc(s.parked ? "failed" : lane.away ? "away" : lane.state ?? "idle")}" data-planet="sub-orb">${title}<circle cx="${n(x)}" cy="${n(y)}" r="${n(PLANET + 2)}" fill="${th.bg}" fill-opacity="0"/></g>`;
+}
 function tracks(lanes2, layout, th) {
   const roles = [...new Set(lanes2.map((l) => l.role))];
   return roles.map((role) => {
@@ -2392,7 +2551,7 @@ function fxMarks(view, lanes2, layoutAt, t, th, o) {
         if (v == null || v > f.at + flightDur) landed.push({ at: f.at + flightDur, c: col });
       }
     }
-    if (f.kind === "verify" && age <= FX_DUR.verify) {
+    if (f.kind === "verify" && age <= FX_DUR.verify && !o.subOrbs) {
       const p = posAt(f.lane, t);
       const q = posAt(f.target, t);
       if (p) {
@@ -2404,7 +2563,7 @@ function fxMarks(view, lanes2, layoutAt, t, th, o) {
         if (q) under.push(`<line x1="${n(C + p.x)}" y1="${n(C + p.y)}" x2="${n(C + q.x)}" y2="${n(C + q.y)}" stroke="${th.ok}" stroke-width="1" stroke-dasharray="1.5 3" stroke-opacity="${n2(0.7 * (1 - prog(age, 0.5, 1)) * prog(age, 0, 0.2))}"/>`);
       }
     }
-    if (f.kind === "correct" && f.target && f.target !== f.lane && age <= FX_DUR.correct) {
+    if (f.kind === "correct" && f.target && f.target !== f.lane && age <= FX_DUR.correct && !o.subOrbs) {
       const q = posAt(f.target, t);
       if (q) {
         const k = io(clamp01(age / 0.45));
@@ -2422,7 +2581,7 @@ function fxMarks(view, lanes2, layoutAt, t, th, o) {
       if (p && q) {
         over.push(flight(th, between(p, q), f.at, 0.75, t, c, "meta", voidFor(f)));
         const fl = clamp01((age - 0.75) / 0.6);
-        if (fl > 0 && fl < 1) {
+        if (fl > 0 && fl < 1 && !o.subOrbs) {
           const qq = posAt(f.target, t) ?? q;
           over.push(`<circle cx="${n(C + qq.x)}" cy="${n(C + qq.y)}" r="${n(PLANET * (1.4 + 2.4 * eo(fl)))}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity="${n2(0.9 * (1 - fl))}"/>`);
         }
@@ -2463,18 +2622,18 @@ function fxMarks(view, lanes2, layoutAt, t, th, o) {
       const k = io(clamp01(age / 0.65));
       over.push(`<circle cx="${C}" cy="${C}" r="${n(lerp2(ORB * 0.5, EPOCH_R, k))}" fill="none" stroke="${th.warn}" stroke-width="${n(2.6 - 1.6 * k)}" stroke-opacity="${n2(0.9 * (1 - prog(age, 0.45, FX_DUR.bump)))}"/>`);
     }
-    if (f.kind === "rebind" && age <= FX_DUR.rebind) {
+    if (f.kind === "rebind" && age <= FX_DUR.rebind && !o.subOrbs) {
       const p = posAt(f.lane, t);
       if (p) {
         const k = clamp01(age / FX_DUR.rebind);
         over.push(`<circle cx="${n(C + p.x)}" cy="${n(C + p.y)}" r="${n(PLANET * (1.3 + 1.8 * eo(k)))}" fill="none" stroke="${c}" stroke-width="1.4" stroke-dasharray="3 2" stroke-opacity="${n2(0.9 * (1 - k))}"/>`);
       }
     }
-    if (f.kind === "think" && age <= 0.6 && lane && lane.since != null && Math.abs(f.at - lane.since) < 0.6) {
+    if (f.kind === "think" && age <= 0.6 && lane && lane.since != null && Math.abs(f.at - lane.since) < 0.6 && !o.subOrbs) {
       const k = clamp01(age / 0.6);
       under.push(`<circle cx="${C}" cy="${C}" r="${n(ORB * 0.5 + 6 * eo(k))}" fill="none" stroke="${c}" stroke-width="1.2" stroke-opacity="${n2(0.6 * (1 - k))}"/>`);
     }
-    if (f.kind === "retire" && age <= FX_DUR.retire + 0.4) {
+    if (f.kind === "retire" && age <= FX_DUR.retire + 0.4 && !o.subOrbs) {
       const k = clamp01((age - 0.75) / 0.5);
       if (k > 0 && k < 1) under.push(`<circle cx="${C}" cy="${C}" r="${n(ORB * 0.5 + 2 - 4 * eo(k))}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity="${n2(0.8 * (1 - k))}"/>`);
     }
@@ -2620,15 +2779,16 @@ function renderLaneOrbit(view, t, o = {}) {
   memo.set(t, layout);
   const call = view?.call ?? {};
   const state = call.state ?? "idle";
-  const fx = fxMarks(view ?? {}, lanes2, layoutAt, t, th, o);
+  const subOrbs = Boolean(orbAdapter(o.orb, th).drawsPlanets);
+  const lo = subOrbs ? { ...o, subOrbs } : o;
+  const fx = fxMarks(view ?? {}, lanes2, layoutAt, t, th, lo);
   const seated = councilOpen(view ?? {}, t, o);
-  const planets = lanes2.map((l, i) => {
-    const s = l.role === "council" && seated > 0 ? { ...layout[i], split: layout[i].split * (1 - seated) } : layout[i];
-    return planetMarks(l, s, lanes2, ot, th, o, t, fx.tug.get(l.id));
-  }).join("");
+  const seat = (l, i) => l.role === "council" && seated > 0 ? { ...layout[i], split: layout[i].split * (1 - seated) } : layout[i];
+  const planets = lanes2.map((l, i) => subOrbs ? planetHit(l, seat(l, i), th, fx.tug.get(l.id)) : planetMarks(l, seat(l, i), lanes2, ot, th, o, t, fx.tug.get(l.id))).join("");
+  const planetData = subOrbs ? lanes2.map((l, i) => planetInfo(view ?? {}, l, seat(l, i), lanes2, ot, th, o, t, fx.tug.get(l.id), i)) : void 0;
   const vh = o.compact ? VIEW : VIEW_H;
   const h = Math.round(size * vh / VIEW);
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes2.length} lane${lanes2.length === 1 ? "" : "s"}">` + frameMarks(view ?? {}, t, th, o, fx.landed) + tracks(lanes2, layout, th) + (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : "") + voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at, fx: view?.fx, lanes: lanes2 }) + councilMarks(view ?? {}, t, th, o) + fx.under + planets + fx.over + "</svg>";
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="lk-orbit" width="${size}" height="${h}" viewBox="0 0 ${VIEW} ${vh}" role="img" aria-label="voice ${esc(state)}, ${lanes2.length} lane${lanes2.length === 1 ? "" : "s"}">` + frameMarks(view ?? {}, t, th, o, fx.landed) + tracks(lanes2, layout, th) + (th.orbBackdrop ? `<defs><radialGradient id="lkob${th.name}"><stop offset="0.55" stop-color="${th.orbBackdrop.color}" stop-opacity="${th.orbBackdrop.a}"/><stop offset="1" stop-color="${th.orbBackdrop.color}" stop-opacity="0"/></radialGradient></defs><circle cx="${C}" cy="${C}" r="${n(ORB * 0.85)}" fill="url(#lkob${th.name})"/>` : "") + voiceOrbMarks(state, t, { cx: C, cy: C, size: o.compact ? ORB * 1.12 : ORB, theme: th, reduce: o.reduce, orb: o.orb, prev: call.prev, since: call.at, fx: view?.fx, lanes: lanes2, ...subOrbs ? { planets: planetData, extent: VIEW, clear: Math.min(...Object.values(ORBIT_R)) } : {} }) + councilMarks(view ?? {}, t, th, o) + fx.under + planets + fx.over + "</svg>";
 }
 
 // src/rail.js

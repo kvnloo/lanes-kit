@@ -13,15 +13,18 @@ import * as THREE from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
-import { AMBIENT, ORIGINAL, ambientAt, burstAt, colorsOf, displacementOf, glowOf } from './mood.js'
+import { AMBIENT, ORIGINAL, SUB, ambientAt, burstAt, colorsOf, drawnOf, glowOf } from './mood.js'
 
 /** Half the frame's height in world units: wide enough for the motes (r <= 1.7) and the incoming burst. */
 export const HALF_VIEW = 1.8
 /** The original's camera: z = 3, fov 45. Same distance (same perspective on the orb); the fov widens to HALF_VIEW. */
 const CAM_Z = 3
-const FOV = 2 * Math.atan(HALF_VIEW / CAM_Z) * (180 / Math.PI)
+const fovOf = half => 2 * Math.atan(half / CAM_Z) * (180 / Math.PI)
 /** Point sizes are in pixels per canvas height, so they shrink with a wider fov; this keeps the original's look. */
-const POINT_K = Math.tan((22.5 * Math.PI) / 180) / Math.tan((FOV / 2) * (Math.PI / 180))
+const pointK = fov => Math.tan((22.5 * Math.PI) / 180) / Math.tan((fov / 2) * (Math.PI / 180))
+/** The most lanes a scene draws as sub-orbs, and the mote wake per lane. */
+const MAX_PLANETS = 24
+const MAX_WAKE = 16
 /** The original's sphere radius. */
 export const ORB_R = 0.75
 
@@ -165,10 +168,13 @@ export function lightToAlpha(d) {
 }
 
 /**
- * One scene at one output size. `draw(frame, look)` poses it and returns the canvas.
+ * One scene at one output size. `draw(frame, look, planets)` poses it and returns the canvas.
  * @param {number} px output size in device pixels (square)
+ * @param {number} [half] half the frame in world units (wider inside a lane orbit, where the lanes' sub-orbs fly)
  */
-export function createJarvisScene(px) {
+export function createJarvisScene(px, half = HALF_VIEW) {
+  const FOV = fovOf(half)
+  const POINT_K = pointK(FOV)
   const canvas = document.createElement('canvas')
   canvas.width = px
   canvas.height = px
@@ -234,6 +240,30 @@ export function createJarvisScene(px) {
     subOrbs.push(sub)
   }
 
+  // Lane planets: more of the original's sub-orbs (its creation code: same geometry, same material, cloned
+  // uniforms, uScale 0 until shown, uDisplacement 0.06), made on demand.
+  const planetOrbs = []
+  const planetOrb = i => {
+    while (planetOrbs.length <= i) {
+      const u = { ...makeUniforms(), uScale: { value: 0 }, uDisplacement: { value: SUB.displacement } }
+      const m = new THREE.Mesh(new THREE.SphereGeometry(SUB.r, SUB.segments, SUB.segments), new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms: u, transparent: true }))
+      m.visible = false
+      scene.add(m)
+      planetOrbs.push(m)
+    }
+    return planetOrbs[i]
+  }
+  // Their wakes: the original's ambient motes (additive points in the glow colour), left behind along the orbit.
+  const wakePos = new Float32Array(MAX_PLANETS * MAX_WAKE * 3)
+  const wakeCol = new Float32Array(MAX_PLANETS * MAX_WAKE * 3)
+  const wakeGeo = new THREE.BufferGeometry()
+  wakeGeo.setAttribute('position', new THREE.BufferAttribute(wakePos, 3))
+  wakeGeo.setAttribute('color', new THREE.BufferAttribute(wakeCol, 3))
+  const wakeMat = new THREE.PointsMaterial({ size: 0.03, vertexColors: true, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false })
+  const wake = new THREE.Points(wakeGeo, wakeMat)
+  wake.visible = false
+  scene.add(wake)
+
   // Event particles (memory_save): per-particle fade through vertex colours (additive, so colour x alpha).
   const particlePos = new Float32Array(50 * 3)
   const particleCol = new Float32Array(50 * 3)
@@ -268,17 +298,38 @@ export function createJarvisScene(px) {
     u.uAlpha.value = look.alpha
   }
 
+  /** A lane's sub-orb (mood.js subOrbOf) onto one of the original's sub-orb materials. */
+  function applySub(u, p, f, look) {
+    u.uTime.value = f.t + p.phase
+    setLinear(u.uColor1, p.color1)
+    setLinear(u.uColor2, p.color2)
+    setLinear(u.uGlowColor, p.glowColor)
+    setLinear(u.uAlertColor, p.alert)
+    u.uGlowIntensity.value = ORIGINAL.idle.glow + (p.glow - ORIGINAL.idle.glow) * look.glowGain
+    u.uAlertMix.value = p.alertMix
+    u.uIriBase.value = look.iriBase
+    u.uIriFresnel.value = look.iriFresnel
+    u.uIriFreq.value = look.iriFreq
+    u.uIriX.value = look.iriX
+    u.uAlertCalm.value = look.alertCalm
+    u.uAlpha.value = look.alpha * p.alpha
+    u.uScale.value = p.s
+    u.uDisplacement.value = p.displacement
+  }
+
   /**
-   * Pose the scene for `f` (mood.js frameOf) in `look` (mood.js LOOKS) and return the canvas, drawn.
+   * Pose the scene for `f` (mood.js frameOf) in `look` (mood.js LOOKS), with the lanes' sub-orbs `planets`
+   * (adapter.js subOrbsOf), and return the canvas, drawn.
    */
-  function draw(f, look) {
+  function draw(f, look, planets = []) {
     raw = look.pipeline === 'raw'
     renderer.toneMapping = raw ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping
     renderer.outputColorSpace = raw ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace
     const col = colorsOf(f, look)
     applyLook(uniforms, f, look, col)
-    uniforms.uScale.value = f.scale * look.size
-    uniforms.uDisplacement.value = displacementOf(f, look)
+    const drawn = drawnOf(f, look)
+    uniforms.uScale.value = drawn.scale
+    uniforms.uDisplacement.value = drawn.displacement
     mesh.rotation.y = f.rotY
     mesh.rotation.x = f.rotX
     bloomPass.strength = f.bloom * look.bloom
@@ -298,6 +349,33 @@ export function createJarvisScene(px) {
       s.material.uniforms.uDisplacement.value = 0.06
       s.position.set(sub.x, sub.y, sub.z)
     })
+
+    const shown = planets.slice(0, MAX_PLANETS)
+    planetOrbs.forEach((m, i) => { if (i >= shown.length) m.visible = false })
+    let w = 0
+    shown.forEach((p, i) => {
+      const m = planetOrb(i)
+      m.visible = p.s > 1e-4 && p.alpha > 0.003
+      applySub(m.material.uniforms, p, f, look)
+      m.position.set(p.x, p.y, 0)
+      const gc = p.glowColor
+      for (const q of p.wake.slice(0, MAX_WAKE)) {
+        if (q.a < 0.01) continue
+        wakePos[w * 3] = q.x
+        wakePos[w * 3 + 1] = q.y
+        wakePos[w * 3 + 2] = 0
+        c.setRGB(gc[0], gc[1], gc[2], raw ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace).multiplyScalar(q.a * q.size)
+        wakeCol[w * 3] = c.r
+        wakeCol[w * 3 + 1] = c.g
+        wakeCol[w * 3 + 2] = c.b
+        w++
+      }
+    })
+    wakeGeo.setDrawRange(0, w)
+    wake.visible = w > 0
+    wakeMat.size = Math.max(look.dust * 4, 0.06) * POINT_K
+    wakeGeo.attributes.position.needsUpdate = true
+    wakeGeo.attributes.color.needsUpdate = true
 
     const burst = burstAt(f.burst)
     particles.visible = burst.length > 0

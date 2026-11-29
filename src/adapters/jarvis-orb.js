@@ -40,7 +40,7 @@ export { ENTRY_REACTION, FX_REACTION, LOOKS, MOOD_OF as JARVIS_MOOD, MOODS, REAC
 export { SPREAD } from './jarvis-orb/adapter.js'
 
 const TEXTURE_PER_UNIT = 3.2 // device pixels of a WebGL frame per user unit
-const MAX_PX = 768
+const MAX_PX = 1024 // a whole lane orbit (288 units) at 3.2 px per unit
 // PNG keeps the alpha the glow needs and is the fastest encoder here, which is what lets the live loop keep up.
 const ENCODING = { type: 'image/png' }
 
@@ -59,19 +59,20 @@ function webglAvailable() {
   return gl
 }
 
-function sceneFor(px) {
-  if (!scenes.has(px)) {
+function sceneFor(px, half) {
+  const key = `${px}:${half.toFixed(4)}`
+  if (!scenes.has(key)) {
     if (scenes.size >= 3) { const [k, s] = scenes.entries().next().value; s.dispose(); scenes.delete(k) }
-    scenes.set(px, createJarvisScene(px))
+    scenes.set(key, createJarvisScene(px, half))
   }
-  return scenes.get(px)
+  return scenes.get(key)
 }
 
-function webglFrame(f, look, L) {
+function webglFrame(f, look, L, half, subs) {
   if (!webglAvailable()) return null
   const px = Math.max(256, Math.min(MAX_PX, Math.round((L * TEXTURE_PER_UNIT) / 16) * 16))
   try {
-    return sceneFor(px).draw(f, look).toDataURL(ENCODING.type)
+    return sceneFor(px, half).draw(f, look, subs).toDataURL(ENCODING.type)
   } catch {
     gl = false // context lost or refused: stay on vectors
     return null
