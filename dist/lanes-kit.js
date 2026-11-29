@@ -1551,11 +1551,11 @@ var R0 = 0.75;
 var FREQ = 1.8;
 var SPEED = 0.3;
 var CLAY = Object.freeze({
-  fast: { grow: 0.3, neck: 0.15, e0: 1.5, v0: 7.5, w: 8.5, z: 5.3, wa: 4.6, za: 3, wob: 17, zw: 5, into: 0.6 },
-  small: { grow: 0.38, neck: 0.21, e0: 1.42, v0: 6, w: 7.2, z: 4.5, wa: 3.8, za: 2.6, wob: 15, zw: 4.4, into: 0.7 },
-  large: { grow: 0.42, neck: 0.27, e0: 1.3, v0: 4.6, w: 6, z: 3.7, wa: 3.1, za: 2.2, wob: 12, zw: 3.8, into: 0.8 },
-  council: { grow: 0.46, neck: 0.3, e0: 1.26, v0: 4.2, w: 5.6, z: 3.5, wa: 2.9, za: 2.1, wob: 11, zw: 3.6, into: 0.85 },
-  agent: { grow: 0.48, neck: 0.32, e0: 1.24, v0: 4, w: 5.4, z: 3.4, wa: 2.8, za: 2, wob: 10, zw: 3.4, into: 0.9 }
+  fast: { grow: 0.45, neck: 0.15, e0: 1.5, v0: 7.5, w: 8.5, z: 5.3, wa: 4.6, za: 3, wob: 17, zw: 5, into: 0.6 },
+  small: { grow: 0.53, neck: 0.21, e0: 1.42, v0: 6, w: 7.2, z: 4.5, wa: 3.8, za: 2.6, wob: 15, zw: 4.4, into: 0.7 },
+  large: { grow: 0.58, neck: 0.27, e0: 1.3, v0: 4.6, w: 6, z: 3.7, wa: 3.1, za: 2.2, wob: 12, zw: 3.8, into: 0.8 },
+  council: { grow: 0.62, neck: 0.3, e0: 1.26, v0: 4.2, w: 5.6, z: 3.5, wa: 2.9, za: 2.1, wob: 11, zw: 3.6, into: 0.85 },
+  agent: { grow: 0.64, neck: 0.32, e0: 1.24, v0: 4, w: 5.4, z: 3.4, wa: 2.8, za: 2, wob: 10, zw: 3.4, into: 0.9 }
 });
 var clayOf = (role) => CLAY[role] ?? CLAY.small;
 var PULSE_GAP = 0.42;
@@ -1569,6 +1569,7 @@ var NECK_E = 1.15;
 var STUB_TAU = 0.045;
 var DENT = 0.065;
 var REACH = 0.17;
+var LEAD = 0.07;
 var DRAW = 2.4;
 var RIPPLE = 0.028;
 var AFTER = 0.95;
@@ -1651,10 +1652,10 @@ function lobeAt(tau, c, rb, rhS, Dsnap) {
   if (tau < G2 + N) {
     const g = clamp012(tau / G2);
     const nn = clamp012((tau - G2) / N);
-    const out = 2 * rhS * (0.6 * easeInOut(g) + 0.4 * g);
+    const out = 2 * rhS * (0.45 * easeInOut(g) + 0.55 * g);
     const rh = rhS * (0.7 + 0.3 * g);
     const e = 1 + (NECK_E - 1) * easeIn(nn);
-    const D = nn > 0 ? rb + rhS + (Dsnap - rb - rhS) * (0.35 * nn + 0.65 * easeIn(nn)) : rb + out - rh;
+    const D = nn > 0 ? rb + rhS + (Dsnap - rb - rhS) * (0.22 * nn + 0.78 * easeIn(nn)) : rb + out - rh;
     const rn = rh * (0.95 - 0.8 * Math.pow(nn, 1.6));
     return { snapped: false, D, rh, rn, e, Ab: out, kN: smooth(0.45, 1, g), cap: CAP * (0.82 + 0.18 * g) };
   }
@@ -1696,10 +1697,10 @@ function clayPose(q, ctx) {
       const vl2 = Math.hypot(vx, vy) || 1;
       const px2 = rho * Math.cos(a), py2 = rho * Math.sin(a);
       let reach = null;
-      if (Tin - ra < REACH) {
+      if (Tin - ra < REACH + LEAD) {
         const rbR = bodyAt(d2, t, ctx.scale, ctx.disp);
-        const dReach = dirOf(aTouch + wrap(a - aTouch) * clamp012((Tin - ra) / REACH));
-        const S0 = stubAt(Tin - ra, rbR, Ds2, rhS);
+        const dReach = dirOf(aTouch + wrap(a - aTouch) * clamp012((Tin - ra) / (REACH + LEAD)));
+        const S0 = stubAt(Math.max(0, Tin - ra - LEAD), rbR, Ds2, rhS);
         reach = S0.L ? { ...lobeUniform(dReach, S0.L, ctx, null), m: S0.m } : null;
       }
       return { lobe: reach, sub: { visible: true, x: px2, y: py2, r: r2, e: e2, axis: [vx / vl2, vy / vl2], hand: hand2, motes: [], wakeK: 1 - smooth(0, 0.5, x), field: { c: [px2, py2, 0], rot: { rotX: ctx.rotX, rotY: ctx.rotY }, scale: ctx.scale, rh: r2 } } };
