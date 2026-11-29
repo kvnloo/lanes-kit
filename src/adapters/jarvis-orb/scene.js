@@ -14,6 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { AMBIENT, ORIGINAL, SUB, ambientAt, burstAt, colorsOf, drawnOf, glowOf } from './mood.js'
+import { HEAD_NOISE, MAX_LOBES, toObj } from './clay.js'
 
 /** Half the frame's height in world units: wide enough for the motes (r <= 1.7) and the incoming burst. */
 export const HALF_VIEW = 1.8
@@ -27,11 +28,25 @@ const MAX_PLANETS = 24
 const MAX_WAKE = 16
 /** The original's sphere radius. */
 export const ORB_R = 0.75
+/** The original's sphere has 128 segments; a clay lobe's head and neck need finer ones to bend smoothly. */
+const MAIN_SEGMENTS = 192
+/** Motes shed per birth / merge (clay.js motesAt). */
+const SHED = 9
 
 const vertexShader = `
   uniform float uTime;
   uniform float uDisplacement;
   uniform float uScale;
+  // lanes-kit clay (clay.js): where this mesh sits in the main orb's noise field (sub-orbs born from it), its
+  // stretch along an axis, and the lobes a birth or a retire puts on the main orb
+  uniform vec3 uPosOff;
+  uniform float uPosK;
+  uniform vec4 uStretch;
+  uniform int uLobeN;
+  uniform vec4 uL0[${MAX_LOBES}];
+  uniform vec4 uL1[${MAX_LOBES}];
+  uniform vec4 uL2[${MAX_LOBES}];
+  uniform vec4 uL3[${MAX_LOBES}];
   varying vec3 vNormal;
   varying vec3 vPosition;
   varying float vDisplacement;
@@ -85,15 +100,95 @@ const vertexShader = `
   }
 
   void main() {
-    vNormal = normal;
-    vPosition = position;
+    // The original: single octave, displacement along the normal (posOff / posK are 0 / 1 on the main orb).
+    vec3 P = uPosOff + position * uPosK;
+    float noise = snoise(P * 1.8 + uTime * 0.3);
+    vec3 pos = position + normal * noise * uDisplacement;
+    vec3 nrm = normal;
+    vec3 vp = P;
+    float vd = noise;
 
-    // Single octave — smooth, not busy
-    float noise = snoise(position * 1.8 + uTime * 0.3);
-    vDisplacement = noise;
+    // Clay lobes (clay.js mainVertex is the same maths in JS): a recoil dent and a travelling ripple on the whole
+    // surface; inside the cap a cosine bump that is remapped onto a head + neck surface of revolution.
+    for (int i = 0; i < ${MAX_LOBES}; i++) {
+      if (i >= uLobeN) break;
+      vec3 d = uL0[i].xyz;
+      float m = uL0[i].w;
+      float c = clamp(dot(normal, d), -1.0, 1.0);
+      float phi = acos(c);
+      float rad = uL3[i].x * exp(-pow(phi / uL3[i].y, 2.0));
+      float rx = phi - 2.6 * uL3[i].w;
+      rad += uL3[i].z * cos(rx * 9.0) * exp(-rx * rx / 0.2);
+      pos += normal * rad;
+      float cap = uL2[i].x;
+      if (m <= 0.0 || phi >= cap) continue;
+      float u = phi / cap;
+      vec3 perp = normal - d * c;
+      float pl = length(perp);
+      perp = pl > 1e-5 ? perp / pl : normalize(abs(d.x) < 0.9 ? vec3(0.0, d.z, -d.y) : vec3(-d.z, 0.0, d.x));
+      float bc = pow(0.5 + 0.5 * cos(3.14159265 * u), 1.5);
+      vec3 bump = pos + normal * uL2[i].z * bc;
+      vec3 lob = bump;
+      vec3 ln = normal;
+      vec3 lp = vp;
+      float ld = vd;
+      float D = uL1[i].x;
+      float rh = uL1[i].y;
+      float rn = uL1[i].z;
+      float e = uL1[i].w;
+      float kN = uL2[i].y;
+      if (kN > 0.0 && rh > 0.0) {
+        float se = sqrt(e);
+        float psin = 3.14159265 - asin(min(1.0, rn * se / rh));
+        vec3 hp;
+        vec3 hn;
+        vec3 hpos;
+        float hd = vd;
+        if (u < 0.55) {
+          float psi = (u / 0.55) * psin;
+          vec3 hdir = d * cos(psi) + perp * sin(psi);
+          vec3 C = d * D;
+          vec3 hb = C + hdir * rh;
+          float hnz = snoise(hb * 1.8 + uTime * 0.3) * (1.0 - smoothstep(0.7, 1.0, u / 0.55));
+          vec3 q = hdir * (rh + hnz * uL2[i].w);
+          float qa = dot(q, d);
+          q = (q - d * qa) / se + d * qa * e;
+          hp = C + q;
+          float ha = dot(hdir, d);
+          hn = normalize((hdir - d * ha) * se + d * (ha / e));
+          hpos = hb;
+          hd = hnz;
+        } else {
+          float v = (u - 0.55) / 0.45;
+          float zA = D + rh * e * cos(psin);
+          float zB = dot(pos, d);
+          float rB = length(pos - d * zB);
+          float pv = pow(v, 2.5);
+          hp = d * mix(zA, zB, v) + perp * mix(rn, rB, pv);
+          float dz = zB - zA;
+          float dr = (rB - rn) * 2.5 * pow(v, 1.5);
+          hn = normalize(d * dr - perp * dz);
+          hpos = mix(hp, position, pv);
+        }
+        lob = mix(bump, hp, kN);
+        ln = normalize(mix(normal, hn, kN));
+        lp = mix(vp, hpos, kN);
+        ld = mix(vd, hd, kN);
+      }
+      pos = mix(pos, lob, m);
+      nrm = normalize(mix(nrm, ln, m));
+      vp = mix(vp, lp, m);
+      vd = mix(vd, ld, m);
+    }
 
-    vec3 newPosition = position + normal * noise * uDisplacement;
-    newPosition *= uScale;
+    // stretch along an axis, volume kept (a newborn's squash and stretch); identity on the main orb
+    float al = dot(pos, uStretch.xyz);
+    pos = (pos - uStretch.xyz * al) / sqrt(uStretch.w) + uStretch.xyz * al * uStretch.w;
+
+    vNormal = nrm;
+    vPosition = vp;
+    vDisplacement = vd;
+    vec3 newPosition = pos * uScale;
 
     gl_Position = projectionMatrix * modelViewMatrix * vec4(newPosition, 1.0);
   }
@@ -217,10 +312,18 @@ export function createJarvisScene(px, half = HALF_VIEW) {
     uIriFreq: { value: 1 },
     uIriX: { value: 3 },
     uAlertCalm: { value: 0 },
-    uAlpha: { value: 0.9 }
+    uAlpha: { value: 0.9 },
+    uPosOff: { value: new THREE.Vector3() },
+    uPosK: { value: 1 },
+    uStretch: { value: new THREE.Vector4(1, 0, 0, 1) },
+    uLobeN: { value: 0 },
+    uL0: { value: Array.from({ length: MAX_LOBES }, () => new THREE.Vector4()) },
+    uL1: { value: Array.from({ length: MAX_LOBES }, () => new THREE.Vector4()) },
+    uL2: { value: Array.from({ length: MAX_LOBES }, () => new THREE.Vector4()) },
+    uL3: { value: Array.from({ length: MAX_LOBES }, () => new THREE.Vector4(0, 1, 0, 0)) }
   })
   const uniforms = makeUniforms()
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(ORB_R, 128, 128), new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true }))
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(ORB_R, MAIN_SEGMENTS, MAIN_SEGMENTS), new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true }))
   scene.add(mesh)
 
   // Ambient motes (seeded copies of the original's 30).
@@ -263,6 +366,26 @@ export function createJarvisScene(px, half = HALF_VIEW) {
   const wake = new THREE.Points(wakeGeo, wakeMat)
   wake.visible = false
   scene.add(wake)
+  // Motes shed where a newborn's neck snaps (or where a retiring one touches back in).
+  const shedPos = new Float32Array(MAX_PLANETS * SHED * 3)
+  const shedCol = new Float32Array(MAX_PLANETS * SHED * 3)
+  const shedGeo = new THREE.BufferGeometry()
+  shedGeo.setAttribute('position', new THREE.BufferAttribute(shedPos, 3))
+  shedGeo.setAttribute('color', new THREE.BufferAttribute(shedCol, 3))
+  // soft round dots (a tiny radial falloff), so the shed reads as wet specks, not square pixels
+  const dotPx = 32
+  const dot = new Uint8Array(dotPx * dotPx * 4)
+  for (let y = 0; y < dotPx; y++) for (let x = 0; x < dotPx; x++) {
+    const r = Math.hypot(x + 0.5 - dotPx / 2, y + 0.5 - dotPx / 2) / (dotPx / 2)
+    const a = Math.round(255 * Math.max(0, 1 - r) ** 1.6)
+    dot.set([255, 255, 255, a], (y * dotPx + x) * 4)
+  }
+  const dotTex = new THREE.DataTexture(dot, dotPx, dotPx, THREE.RGBAFormat)
+  dotTex.needsUpdate = true
+  const shedMat = new THREE.PointsMaterial({ size: 0.05, map: dotTex, vertexColors: true, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false })
+  const shed = new THREE.Points(shedGeo, shedMat)
+  shed.visible = false
+  scene.add(shed)
 
   // Event particles (memory_save): per-particle fade through vertex colours (additive, so colour x alpha).
   const particlePos = new Float32Array(50 * 3)
@@ -298,15 +421,37 @@ export function createJarvisScene(px, half = HALF_VIEW) {
     u.uAlpha.value = look.alpha
   }
 
-  /** A lane's sub-orb (mood.js subOrbOf) onto one of the original's sub-orb materials. */
-  function applySub(u, p, f, look) {
-    u.uTime.value = f.t + p.phase
-    setLinear(u.uColor1, p.color1)
-    setLinear(u.uColor2, p.color2)
-    setLinear(u.uGlowColor, p.glowColor)
+  const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
+  /**
+   * A lane's sub-orb (mood.js subOrbOf + clay.js clayPose) onto one of the original's sub-orb materials. While
+   * `hand` is 1 it is still the main orb's own head: the same spot of the orb's noise field, the orb's colours,
+   * displacement and spin; it eases into its lane's own look as it flies (0).
+   */
+  function applySub(m, p, f, look, col, mainDisp) {
+    const u = m.material.uniforms
+    const hand = p.field ? p.hand ?? 0 : 0
+    const k = 1 - hand
+    u.uTime.value = f.t + p.phase * k
+    setLinear(u.uColor1, mix3(col.color1, p.color1, k))
+    setLinear(u.uColor2, mix3(col.color2, p.color2, k))
+    setLinear(u.uGlowColor, mix3(col.glow, p.glowColor, k))
     setLinear(u.uAlertColor, p.alert)
-    u.uGlowIntensity.value = ORIGINAL.idle.glow + (p.glow - ORIGINAL.idle.glow) * look.glowGain
-    u.uAlertMix.value = p.alertMix
+    const subGlow = ORIGINAL.idle.glow + (p.glow - ORIGINAL.idle.glow) * look.glowGain
+    u.uGlowIntensity.value = subGlow + (glowOf(f, look) - subGlow) * hand
+    u.uAlertMix.value = p.alertMix + (f.alertMix - p.alertMix) * hand
+    const rot = p.field ? p.field.rot : { rotX: 0, rotY: 0 }
+    m.rotation.set(rot.rotX * hand, rot.rotY * hand, 0)
+    if (p.field) {
+      const c = toObj(p.field.c, rot.rotX, rot.rotY)
+      const rhObj = p.field.rh / p.field.scale
+      u.uPosOff.value.set((c[0] / p.field.scale) * hand, (c[1] / p.field.scale) * hand, (c[2] / p.field.scale) * hand)
+      u.uPosK.value = 1 + (rhObj / SUB.r - 1) * hand
+    } else {
+      u.uPosOff.value.set(0, 0, 0)
+      u.uPosK.value = 1
+    }
+    const ax = toObj([p.axis?.[0] ?? 1, p.axis?.[1] ?? 0, 0], rot.rotX * hand, rot.rotY * hand)
+    u.uStretch.value.set(ax[0], ax[1], ax[2], p.stretch ?? 1)
     u.uIriBase.value = look.iriBase
     u.uIriFresnel.value = look.iriFresnel
     u.uIriFreq.value = look.iriFreq
@@ -314,14 +459,28 @@ export function createJarvisScene(px, half = HALF_VIEW) {
     u.uAlertCalm.value = look.alertCalm
     u.uAlpha.value = look.alpha * p.alpha
     u.uScale.value = p.s
-    u.uDisplacement.value = p.displacement
+    const headDisp = p.field ? (HEAD_NOISE * mainDisp * SUB.r) / (p.field.rh / p.field.scale) : p.displacement
+    u.uDisplacement.value = p.displacement + (headDisp - p.displacement) * hand
+  }
+
+  /** The lobes clay.js puts on the main orb, into its uniforms. */
+  function applyLobes(u, lobes) {
+    const n = Math.min(MAX_LOBES, lobes.length)
+    u.uLobeN.value = n
+    for (let i = 0; i < n; i++) {
+      const L = lobes[i]
+      u.uL0.value[i].set(L.d[0], L.d[1], L.d[2], L.m)
+      u.uL1.value[i].set(L.D, L.rh, L.rn, L.e)
+      u.uL2.value[i].set(L.cap, L.kN, L.Ab, L.headDisp)
+      u.uL3.value[i].set(L.dentA, L.dentCap, L.rippleA, L.rippleAge)
+    }
   }
 
   /**
    * Pose the scene for `f` (mood.js frameOf) in `look` (mood.js LOOKS), with the lanes' sub-orbs `planets`
    * (adapter.js subOrbsOf), and return the canvas, drawn.
    */
-  function draw(f, look, planets = []) {
+  function draw(f, look, planets = [], lobes = []) {
     raw = look.pipeline === 'raw'
     renderer.toneMapping = raw ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping
     renderer.outputColorSpace = raw ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace
@@ -330,6 +489,7 @@ export function createJarvisScene(px, half = HALF_VIEW) {
     const drawn = drawnOf(f, look)
     uniforms.uScale.value = drawn.scale
     uniforms.uDisplacement.value = drawn.displacement
+    applyLobes(uniforms, lobes)
     mesh.rotation.y = f.rotY
     mesh.rotation.x = f.rotX
     bloomPass.strength = f.bloom * look.bloom
@@ -353,12 +513,24 @@ export function createJarvisScene(px, half = HALF_VIEW) {
     const shown = planets.slice(0, MAX_PLANETS)
     planetOrbs.forEach((m, i) => { if (i >= shown.length) m.visible = false })
     let w = 0
+    let sh = 0
     shown.forEach((p, i) => {
       const m = planetOrb(i)
       m.visible = p.s > 1e-4 && p.alpha > 0.003
-      applySub(m.material.uniforms, p, f, look)
+      applySub(m, p, f, look, col, drawn.displacement)
       m.position.set(p.x, p.y, 0)
       const gc = p.glowColor
+      for (const q of (p.motes ?? []).slice(0, SHED)) {
+        if (q.a < 0.01) continue
+        shedPos[sh * 3] = q.x
+        shedPos[sh * 3 + 1] = q.y
+        shedPos[sh * 3 + 2] = 0
+        c.setRGB(gc[0], gc[1], gc[2], raw ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace).multiplyScalar(q.a * q.size)
+        shedCol[sh * 3] = c.r
+        shedCol[sh * 3 + 1] = c.g
+        shedCol[sh * 3 + 2] = c.b
+        sh++
+      }
       for (const q of p.wake.slice(0, MAX_WAKE)) {
         if (q.a < 0.01) continue
         wakePos[w * 3] = q.x
@@ -376,6 +548,11 @@ export function createJarvisScene(px, half = HALF_VIEW) {
     wakeMat.size = Math.max(look.dust * 4, 0.06) * POINT_K
     wakeGeo.attributes.position.needsUpdate = true
     wakeGeo.attributes.color.needsUpdate = true
+    shedGeo.setDrawRange(0, sh)
+    shedMat.size = Math.max(look.dust * 2.2, 0.05) * POINT_K
+    shed.visible = sh > 0
+    shedGeo.attributes.position.needsUpdate = true
+    shedGeo.attributes.color.needsUpdate = true
 
     const burst = burstAt(f.burst)
     particles.visible = burst.length > 0

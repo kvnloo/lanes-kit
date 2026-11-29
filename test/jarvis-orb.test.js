@@ -310,7 +310,7 @@ test('jarvis planets: the adapter draws every lane as one of the original\'s sub
   assert.match(talk, /class="lk-planet"/)
 })
 
-test('jarvis planets: fast lanes visibly faster, the split buds straight out of the orb onto the ring (continuous)', () => {
+test('jarvis planets: fast lanes visibly faster, born from the orb\'s surface (clay.js) and carried onto the ring (continuous)', () => {
   const lanes = [{ id: 'f', role: 'fast', state: 'idle', since: 1 }, { id: 'l', role: 'large', state: 'idle', since: 1 }]
   const view = { call: { state: 'dispatching', prev: 'idle', at: 0.9 }, lanes, fx: [], epoch: 0 }
   const at = t => {
@@ -325,17 +325,20 @@ test('jarvis planets: fast lanes visibly faster, the split buds straight out of 
   const d = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
   const a0 = at(6), a1 = at(6.2)
   assert.ok(d(ang(a1[0]), ang(a0[0])) > 2 * d(ang(a1[1]), ang(a0[1])), 'the fast sub-orb sweeps more angle')
-  // split: starts inside the orb, small, and moves out frame by frame without jumps
-  const first = at(1.02)[0]
-  assert.ok(Math.hypot(first.x, first.y) < 0.75 && first.s < SUB.scale * 0.5, 'buds from inside the orb')
+  // birth: nothing outside the orb at first (the lobe grows on the orb itself), then it is born just outside the
+  // body, smaller than its settled size, and moves out frame by frame without jumps
+  assert.equal(at(1.02)[0].s, 0, 'not a separate orb yet: the orb\'s surface bulges first')
   let prev = null
-  for (let t = 1; t < 3; t += 1 / 30) {
+  let first = null
+  for (let t = 1; t < 3.6; t += 1 / 30) {
     const s = at(t)[1]
-    // (the theme's spring is quick at the start, ~0.3 world units per 30 fps frame, but never a jump or a swap)
-    if (prev) assert.ok(Math.hypot(s.x - prev.x, s.y - prev.y) < 0.4 && Math.abs(s.s - prev.s) < 0.1 && s.alpha > 0, `continuous at ${t.toFixed(2)}`)
+    if (s.s === 0) { assert.equal(prev, null, 'never hidden again once born'); continue }
+    if (!first) { first = s; assert.ok(Math.hypot(s.x, s.y) < 0.75 && s.s < SUB.scale, 'born at the body, small') }
+    if (prev) assert.ok(Math.hypot(s.x - prev.x, s.y - prev.y) < 0.2 && Math.abs(s.s - prev.s) < 0.1 && s.alpha > 0, `continuous at ${t.toFixed(2)}`)
     prev = s
   }
-  assert.ok(Math.abs(at(3)[1].s - SUB.scale) < 0.02, 'settles at the sub-orb size on its ring')
+  assert.ok(first, 'born')
+  assert.ok(Math.abs(at(4.5)[1].s - SUB.scale) < 0.02, 'settles at the sub-orb size on its ring')
 })
 
 test('dist: the core carries no three.js; the jarvis adapter bundle is self-contained and carries the original\'s licence', () => {
