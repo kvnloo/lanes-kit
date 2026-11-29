@@ -141,13 +141,19 @@ const WIDE_SKELETON = '<div class="lk-grid"><div class="lk-stage"><div class="lk
  * `layout`: 'auto' (default) picks the phone layout when the panel is narrower than PHONE_MAX (560 px)
  * and the wide one otherwise, re-checking on resize; 'phone' or 'wide' pins it.
  * @param {HTMLElement} el
- * @param {{theme?:string|object, config?:object[], size?:number, reduce?:'auto'|boolean, fps?:number, max?:number, orb?:string, layout?:'auto'|'phone'|'wide', phoneSize?:number}} [opts]
+ * `board`: 'v1' (default, the full blackboard feed) or 'v2' (the context board; the view needs .context,
+ * a contextTimeline()). `dev`: on wide v2, start with the 'What the voice sees' panel open (default true).
+ * @param {{theme?:string|object, config?:object[], size?:number, reduce?:'auto'|boolean, fps?:number, max?:number, orb?:string, layout?:'auto'|'phone'|'wide', phoneSize?:number, board?:'v1'|'v2', dev?:boolean}} [opts]
  * @returns {{update(json:object, config?:object[]):void, setCall(state:string, extra?:object):void, seek(t:number|null):void, render(view:object, t:number):void, sheet(open:boolean, focus?:string|null):void, readonly layout:string, readonly view:object, destroy():void}}
  */
 export function mountLanesPanel(el, opts = {}) {
   const th = theme(opts.theme)
   el.classList.add('lk-root', 'lk-panel')
   el.dataset.lkTheme = th.name
+  // Board v2 (the context board) is opt-in: board: 'v2'. v1 (the full blackboard feed) stays the default.
+  const board = opts.board === 'v2' ? 'v2' : 'v1'
+  el.dataset.lkBoard = board
+  let devOpen = opts.dev !== false
   const want = opts.layout ?? 'auto'
   const pick = () => (want === 'auto' ? ((el.clientWidth || el.getBoundingClientRect?.().width || 1e4) < PHONE_MAX ? 'phone' : 'wide') : want)
   let layout = null
@@ -175,7 +181,7 @@ export function mountLanesPanel(el, opts = {}) {
   const store = createLanesStore({ config: opts.config, clock: () => loop.clock() })
   loop = createLoop((t, orbitT, reduce) => {
     const view = fixed ?? store.view
-    const o = { theme: th, size: opts.size, reduce, orbitT, paused: loop.paused(), max: opts.max, orb: opts.orb }
+    const o = { theme: th, size: opts.size, reduce, orbitT, paused: loop.paused(), max: opts.max, orb: opts.orb, board, dev: devOpen }
     if (layout === 'phone') {
       const scripted = view?.ui
       const p = phoneParts(view, t, { ...o, phoneSize: opts.phoneSize ?? orbFit(), ui: scripted ?? ui, uiT: scripted ? t : uiNow() })
@@ -213,6 +219,7 @@ export function mountLanesPanel(el, opts = {}) {
     animateUi()
   }
   const onClick = e => {
+    if (e.target.closest?.('[data-lk-dev]')) { devOpen = !devOpen; loop.frame(); return }
     if (layout !== 'phone') return
     const chip = e.target.closest?.('[data-lk-chip]')
     if (chip) { const id = chip.dataset.lkChip; ui.sheet && ui.focus === id ? sheet(false) : sheet(true, id); return }

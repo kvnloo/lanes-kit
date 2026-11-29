@@ -3,6 +3,7 @@
 // -> HTML string. The mount helper updates its regions separately so the orbit can redraw every frame
 // without touching the rows.
 import { renderBlackboardFeed } from './feedView.js'
+import { renderContextBoard } from './contextView.js'
 import { clamp01, esc, io, n2 } from './math.js'
 import { renderLaneOrbit } from './orbit.js'
 import { renderPhonePanel } from './phone.js'
@@ -45,7 +46,7 @@ export function panelParts(view, t, o = {}) {
     orbit: renderLaneOrbit(view, t, opts),
     call: renderCallLine(view, t, opts),
     rail: renderLaneRail(view, t, opts),
-    feed: view?.feed ? renderBlackboardFeed(view.feed, t, { ...opts, lanes: view.lanes }) : ''
+    feed: o.board === 'v2' && view?.context ? renderContextBoard(view, t, { ...opts, wide: true }) : view?.feed ? renderBlackboardFeed(view.feed, t, { ...opts, lanes: view.lanes }) : ''
   }
 }
 
