@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { cardKind, combineConfidence, contextBoard, contextInit, contextReduce, contextTimeline, isHeard, readContext, renderContextBoard } from '../dist/lanes-kit.js'
+import { CB_LAYOUT, cardKind, combineConfidence, contextBoard, contextInit, contextReduce, contextTimeline, isHeard, panelParts, readContext, renderContextBoard, renderVoiceSees } from '../dist/lanes-kit.js'
 import { contextBoard as scenario } from '../demo/context-board.js'
 
 const fold = (events, opts) => events.reduce((s, e) => contextReduce(s, e), contextInit(opts))
@@ -197,8 +197,118 @@ test('the context-board scenario tells its story (readout at each beat)', () => 
   assert.equal(r(29.4).cards[0].kind, 'needs')
   assert.equal(r(34.2).topic, 'Calendar')
   assert.equal(contextBoard(tl.at(34.2), 34.2).shelf[0].title, 'CI run')
-  assert.equal(tl.at(42).kept.topics.length, 2)
+  assert.equal(r(34.2).cards[0].kind, 'needs', 'the unanswered decision stays pinned on the new topic')
+  assert.deepEqual(tl.at(42).kept.topics.map(x => x.title), ['Calendar'], '"keep that" keeps the current topic only')
   for (let t = 0; t <= scenario.duration; t += 0.5) assert.ok(r(t).cards.length <= 5)
+})
+
+test('pick 2: the cap is per view (phone 4, desktop 5) and never above the state cap', () => {
+  const slots = Array.from({ length: 6 }, (_, i) => ({ type: 'slot', id: `s${i}`, question: `Q${i}?`, at: 1 + i * 0.1 }))
+  const proofs = slots.map((sl, i) => ev(3 + i * 0.1, 'large-1', 'large', sl.id, `c${i}`, 0.5 + i * 0.05, { verified: true }))
+  const s = fold([base[0], base[1], ...slots, ...proofs], { cap: 5 })
+  assert.equal(CB_LAYOUT.phone.cap, 4)
+  assert.equal(CB_LAYOUT.wide.cap, 5)
+  const phone = contextBoard(s, s.at, { cap: CB_LAYOUT.phone.cap })
+  const wide = contextBoard(s, s.at, { cap: CB_LAYOUT.wide.cap })
+  assert.equal(phone.visible.length, 4)
+  assert.equal(phone.shelf.find(x => x.overflow).cards.length, 2, 'the phone overflow goes to More on this')
+  assert.equal(wide.visible.length, 5)
+  assert.equal(contextBoard(fold([base[0], base[1], ...slots, ...proofs], { cap: 3 }), 9, { cap: 5 }).visible.length, 3, 'a view cap never raises the state cap')
+  // The rendered boards follow the same caps.
+  const tl = contextTimeline([base[0], base[1], ...slots, ...proofs], { cap: 5 })
+  const count = html => (html.match(/class="lk-cb-card/g) ?? []).length
+  assert.equal(count(renderContextBoard({ context: tl }, 20, { reduce: true })), 4)
+  assert.equal(count(renderContextBoard({ context: tl }, 20, { reduce: true, wide: true })), 5)
+})
+
+test('pick 3: an unanswered NEEDS YOU card stays pinned across topic changes until answered', () => {
+  let s = fold([...base, ev(2, 'large-1', 'large', 'run', 'pass', 0.9, { verified: true }), { type: 'decision', id: 'rerun', text: 'Re-run the flaky job?', actions: ['Re-run', 'Not now'], at: 3 }])
+  s = contextReduce(s, { type: 'topic', id: 'cal', title: 'Calendar', at: 10 })
+  s = contextReduce(s, { type: 'slot', id: 'today', question: 'Today?', at: 10.5 })
+  let b = contextBoard(s, 10.5)
+  assert.deepEqual(b.visible.map(c => c.id), ['rerun', 'today'], 'pinned on top of the new topic')
+  assert.deepEqual(b.shelf[0].cards, ['run'], 'the decision is not on the Earlier shelf')
+  assert.equal(b.shelf[0].waiting, 0)
+  assert.equal(readContext(s).cards[0].kind, 'needs')
+  s = contextReduce(s, { type: 'topic', id: 'mail', title: 'Mail', at: 20 })
+  assert.equal(contextBoard(s, 20).visible[0].id, 'rerun', 'still pinned after a second topic change')
+  s = contextReduce(s, { type: 'resolve', id: 'rerun', choice: 'Re-run', at: 21 })
+  b = contextBoard(s, 21)
+  assert.ok(!b.visible.some(c => c.id === 'rerun'), 'answered: it leaves')
+  assert.ok(!b.shelf.some(x => x.cards.includes('rerun')))
+})
+
+test('pick 4: a corrected HEARD card does not carry backers over; the new claim re-earns them', () => {
+  // Heard claim pass-0 backed by fast + large. Small drafts pass-3 BEFORE the correction.
+  let s = fold([...base, ev(2, 'fast-1', 'fast', 'run', 'pass-0', 0.55), ev(2.5, 'large-1', 'large', 'run', 'pass-0', 0.9, { verified: true }), ev(3, 'small-1', 'small', 'run', 'pass-3', 0.6), { type: 'heard', ids: ['run'], at: 4 }])
+  assert.equal(s.cards.find(c => c.id === 'run').support.length, 2)
+  s = contextReduce(s, ev(5, 'agent-1', 'agent', 'run', 'pass-3', 0.93, { verified: true, corrects: 'pass-0' }))
+  let c = s.cards.find(x => x.id === 'run')
+  assert.equal(cardKind(c), 'changed')
+  assert.deepEqual(c.support.map(x => x.lane), ['agent-1'], 'only the correcting lane: no old backers, no pre-correction draft')
+  assert.equal(c.floor, 5)
+  const fresh = c.confidence
+  s = contextReduce(s, ev(6, 'small-1', 'small', 'run', 'pass-3', 0.6))
+  c = s.cards.find(x => x.id === 'run')
+  assert.deepEqual(c.support.map(x => x.lane), ['agent-1', 'small-1'], 'a lane re-earns its dot by saying it again')
+  assert.ok(c.confidence >= fresh, 'agreement never lowers confidence (here the verified floor holds it)')
+  // An unverified correction whose only agreement came before it stays OPEN until re-earned.
+  let u = fold([...base, ev(2, 'large-1', 'large', 'run', 'pass-0', 0.9, { verified: true }), ev(3, 'small-1', 'small', 'run', 'pass-3', 0.6), { type: 'heard', ids: ['run'], at: 4 }])
+  u = contextReduce(u, ev(5, 'agent-1', 'agent', 'run', 'pass-3', 0.7, { corrects: 'pass-0' }))
+  assert.equal(cardKind(u.cards.find(x => x.id === 'run')), 'open')
+  // When that correction is re-earned later, it is still a correction to something heard: CHANGED + interrupt.
+  u = contextReduce(u, ev(6, 'small-1', 'small', 'run', 'pass-3', 0.6))
+  const uc = u.cards.find(x => x.id === 'run')
+  assert.equal(cardKind(uc), 'changed')
+  assert.deepEqual(uc.support.map(x => x.lane), ['agent-1', 'small-1'])
+  assert.equal(u.interrupts.length, 1)
+  assert.equal(readContext(u).cards[0].was, 'pass-0')
+  // A correction to an UNHEARD card is a silent replace and keeps the normal grouping (no floor).
+  let q = fold([...base, ev(2, 'large-1', 'large', 'run', 'pass-0', 0.9, { verified: true }), ev(3, 'small-1', 'small', 'run', 'pass-3', 0.6)])
+  q = contextReduce(q, ev(5, 'agent-1', 'agent', 'run', 'pass-3', 0.7, { corrects: 'pass-0' }))
+  assert.equal(q.cards.find(x => x.id === 'run').floor, null)
+  assert.deepEqual(q.cards.find(x => x.id === 'run').support.map(x => x.lane), ['small-1', 'agent-1'])
+})
+
+test('pick 5: "keep that" saves only the current topic\'s cards', () => {
+  let s = fold([...base, ev(2, 'large-1', 'large', 'run', 'pass', 0.9, { verified: true }), { type: 'decision', id: 'rerun', text: 'Re-run?', actions: ['Re-run'], at: 3 }])
+  s = contextReduce(s, { type: 'topic', id: 'cal', title: 'Calendar', at: 10 })
+  s = contextReduce(s, { type: 'slot', id: 'today', question: 'Today?', at: 10.5 })
+  s = contextReduce(s, ev(11, 'small-1', 'small', 'today', 'two', 0.9, { verified: true }))
+  const kept = contextReduce(s, { type: 'end', keep: true, at: 12 })
+  assert.deepEqual(kept.kept.topics.map(x => x.id), ['cal'])
+  assert.deepEqual(kept.kept.topics[0].cards.map(c => c.id), ['today'], 'no earlier-topic card, not even the pinned decision')
+  assert.equal(contextReduce(s, { type: 'end', at: 12 }).kept, null)
+  // Nothing promoted on the current topic: no empty "Kept to notes · 0 cards" toast.
+  const empty = contextTimeline([...base, { type: 'topic', id: 'cal', title: 'Calendar', at: 5 }, { type: 'end', keep: true, at: 6 }])
+  const html = renderContextBoard({ context: empty }, 9, { reduce: true })
+  assert.doesNotMatch(html, /Kept to notes/)
+  assert.match(html, /Nothing to keep on this topic/)
+})
+
+test('board v2 wide: rail is state-only, the voice panel is closed by default and crossfades its changes', () => {
+  const wide = renderContextBoard(scenario.viewAt(26.4), 26.4, { theme: 'talk', wide: true })
+  assert.doesNotMatch(wide, /lk-vs-json/, 'closed by default')
+  const open = t => renderVoiceSees(scenario.timeline.at(t), t, { theme: 'talk', dev: true, tl: scenario.timeline })
+  // 25.2: the correction lands; just after it both the old and the new readout are drawn, then only the new.
+  const mid = open(25.3)
+  assert.match(mid, /lk-vs-xf/)
+  assert.match(mid, /0 skipped/)
+  assert.match(mid, /3 skipped/)
+  assert.doesNotMatch(open(25.39 + 0.5), /lk-vs-xf/)
+  const rail = panelParts(scenario.viewAt(34.2), 34.2, { theme: 'talk', board: 'v2' }).rail
+  assert.doesNotMatch(rail, /lk-words/, 'no answer quotes in the v2 rail')
+  assert.doesNotMatch(rail, /Replaced by/, "the previous topic's notes clear")
+  assert.match(panelParts(scenario.viewAt(26.4), 26.4, { theme: 'talk', board: 'v2' }).rail, /WHAT THE VOICE SEES/)
+  assert.match(panelParts(scenario.viewAt(26.4), 26.4, { theme: 'talk', board: 'v1' }).rail, /lk-words/, 'v1 keeps its quotes')
+})
+
+test('backer dots in flight name their lane so the host can fly them from its chip', () => {
+  const html = renderContextBoard(scenario.viewAt(9.45), 9.45, { theme: 'talk' })
+  const from = [...html.matchAll(/data-from="([^"]+)"/g)].map(m => m[1])
+  assert.ok(from.length >= 1)
+  assert.ok(from.every(id => ['fast-1', 'small-1'].includes(id)), from.join())
+  assert.match(html, /--lk-fx:-26px;--lk-fy:-86px/, 'string-only renders keep the fallback offset')
 })
 
 test('renderContextBoard is deterministic and seekable in any order', () => {

@@ -17,7 +17,7 @@ import { clamp01, eo, esc, io, n2 } from './math.js'
 import { laneSplit, renderLaneOrbit } from './orbit.js'
 import { laneRow, renderLaneRail, streamWords } from './rail.js'
 import { laneHue, roleTint, theme } from './themes.js'
-import { renderContextBoard } from './contextView.js'
+import { CB_LAYOUT, renderContextBoard } from './contextView.js'
 import { contextBoard } from './context.js'
 
 /** Container width (px) under which mountLanesPanel switches to the phone layout. */
@@ -156,7 +156,7 @@ export function renderLaneChips(view, t, o = {}) {
   const focus = o.ui?.sheet ? o.ui.focus ?? null : null
   const chips = []
   // Board v2: which lanes back a visible card (their chip shows a check; others keep a draft ring).
-  const backing = o.board === 'v2' && view?.context ? new Set(contextBoard(view.context.at(t), t).visible.flatMap(c => c.support.filter(s => t >= s.at).map(s => s.lane))) : null
+  const backing = o.board === 'v2' && view?.context ? new Set(contextBoard(view.context.at(t), t, { cap: CB_LAYOUT.phone.cap }).visible.flatMap(c => c.support.filter(s => t >= s.at).map(s => s.lane))) : null
   for (const lane of lanes) {
     const k = laneIn(lane, t, th, o.reduce)
     if (k <= 0.003) continue

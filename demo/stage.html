@@ -56,7 +56,7 @@
     const el = document.getElementById('panel')
     el.style.setProperty('--w', w + 'px')
     if (q.get('ph')) el.style.minHeight = q.get('ph') + 'px'
-    const panel = mountLanesPanel(el, { theme: themeName, size: Number(q.get('size') ?? 360), reduce: false, max: Number(q.get('max') ?? 6), orb: q.get('orb') ?? undefined, board: boardName, dev: q.get('dev') !== '0' })
+    const panel = mountLanesPanel(el, { theme: themeName, size: Number(q.get('size') ?? 360), reduce: false, max: Number(q.get('max') ?? 6), orb: q.get('orb') ?? undefined, board: boardName, dev: q.get('dev') === '1' })
     panel.seek(0)
     const cap = document.getElementById('caption')
     document.getElementById('kicker').textContent = q.has('state') ? `animation state · ${sc.title}` : sc.title

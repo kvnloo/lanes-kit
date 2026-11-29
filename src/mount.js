@@ -134,6 +134,27 @@ const setHtml = (el, html, cache, k) => {
   el.innerHTML = html
 }
 
+/**
+ * Board v2: point every in-flight backer dot at its lane's chip (phone) or rail swatch (desktop). The
+ * renderer is a pure string and cannot know where the chip is, so it marks flying dots with data-from and
+ * a fallback offset; this measures the real offset (chip centre minus the dot's resting centre) each draw.
+ */
+function placeFlights(el) {
+  // Rects are in screen px; a host that scales the panel (the 1080p stage) needs them in the panel's own px.
+  const sc = el.getBoundingClientRect().width / el.offsetWidth || 1
+  for (const dot of el.querySelectorAll('.lk-cb-fly[data-from]')) {
+    const id = CSS.escape(dot.dataset.from)
+    const src = el.querySelector(`.lk-chips-host [data-lk-chip="${id}"] .lk-swatch, .lk-rail-host .lk-row[data-lane="${id}"] .lk-swatch`)
+    if (!src) continue
+    dot.style.transform = 'none'
+    const d = dot.getBoundingClientRect()
+    dot.style.transform = ''
+    const s = src.getBoundingClientRect()
+    dot.style.setProperty('--lk-fx', `${n2((s.left + s.width / 2 - (d.left + d.width / 2)) / sc)}px`)
+    dot.style.setProperty('--lk-fy', `${n2((s.top + s.height / 2 - (d.top + d.height / 2)) / sc)}px`)
+  }
+}
+
 const WIDE_SKELETON = '<div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host"></div><div class="lk-call-host"></div></div><div class="lk-rail-host"></div><div class="lk-feed-host"></div></div>'
 
 /**
@@ -142,7 +163,8 @@ const WIDE_SKELETON = '<div class="lk-grid"><div class="lk-stage"><div class="lk
  * and the wide one otherwise, re-checking on resize; 'phone' or 'wide' pins it.
  * @param {HTMLElement} el
  * `board`: 'v1' (default, the full blackboard feed) or 'v2' (the context board; the view needs .context,
- * a contextTimeline()). `dev`: on wide v2, start with the 'What the voice sees' panel open (default true).
+ * a contextTimeline()). `dev`: on wide v2, start with the 'What the voice sees' panel open (default false:
+ * closed; a click on its header toggles it).
  * @param {{theme?:string|object, config?:object[], size?:number, reduce?:'auto'|boolean, fps?:number, max?:number, orb?:string, layout?:'auto'|'phone'|'wide', phoneSize?:number, board?:'v1'|'v2', dev?:boolean}} [opts]
  * @returns {{update(json:object, config?:object[]):void, setCall(state:string, extra?:object):void, seek(t:number|null):void, render(view:object, t:number):void, sheet(open:boolean, focus?:string|null):void, readonly layout:string, readonly view:object, destroy():void}}
  */
@@ -153,7 +175,7 @@ export function mountLanesPanel(el, opts = {}) {
   // Board v2 (the context board) is opt-in: board: 'v2'. v1 (the full blackboard feed) stays the default.
   const board = opts.board === 'v2' ? 'v2' : 'v1'
   el.dataset.lkBoard = board
-  let devOpen = opts.dev !== false
+  let devOpen = opts.dev === true
   const want = opts.layout ?? 'auto'
   const pick = () => (want === 'auto' ? ((el.clientWidth || el.getBoundingClientRect?.().width || 1e4) < PHONE_MAX ? 'phone' : 'wide') : want)
   let layout = null
@@ -196,6 +218,7 @@ export function mountLanesPanel(el, opts = {}) {
       setHtml(el.querySelector('.lk-sheet-body'), p.body, cache, 'body')
       el.style.setProperty('--lk-sheet', n2(p.sheet))
       el.querySelector('.lk-sheet').toggleAttribute('data-open', p.sheet > 0.5)
+      if (board === 'v2') placeFlights(el)
       return
     }
     const parts = panelParts(view, t, o)
@@ -203,6 +226,7 @@ export function mountLanesPanel(el, opts = {}) {
     setHtml(host('call'), parts.call, cache, 'call')
     setHtml(host('rail'), parts.rail, cache, 'rail')
     setHtml(host('feed'), parts.feed, cache, 'feed')
+    if (board === 'v2') placeFlights(el)
   }, { fps: opts.fps, reduce: opts.reduce })
   build()
   /** Redraw every frame while the sheet animates (the main loop may be paused on a seek). */

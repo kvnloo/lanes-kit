@@ -16,10 +16,15 @@ import { cardKind, combineConfidence, contextBoard, isHeard, readContext, LEAD_O
 import { clamp01, esc, io, n2 } from './math.js'
 import { roleTint, theme } from './themes.js'
 
-/** Card heights per kind (px). Text is one line per row, so heights are fixed and positions exact. */
+/**
+ * Card heights per kind (px). Text is one line per row, so heights are fixed and positions exact.
+ * `cap`: visible cards per view (phone 4, desktop 5). `fly`: the fallback start offset of a backer dot
+ * when no host has measured where its lane's chip is (string-only renders); mountLanesPanel replaces it
+ * with the real offset to the lane's chip (phone) or rail swatch (desktop).
+ */
 export const CB_LAYOUT = Object.freeze({
-  phone: { open: 44, conclusion: 64, changed: 84, needs: 72, gap: 8, fly: [-26, -86] },
-  wide: { open: 50, conclusion: 76, changed: 98, needs: 84, gap: 10, fly: [-150, -28] }
+  phone: { open: 44, conclusion: 64, changed: 84, needs: 72, gap: 8, fly: [-26, -86], cap: 4 },
+  wide: { open: 50, conclusion: 76, changed: 98, needs: 84, gap: 10, fly: [-150, -28], cap: 5 }
 })
 const FLY_S = 0.62
 
@@ -41,7 +46,7 @@ function kindStep(c, t) {
 }
 
 function layoutOf(state, at, L) {
-  const b = contextBoard(state, at)
+  const b = contextBoard(state, at, { cap: L.cap })
   let y = 0
   const items = new Map()
   for (const c of b.visible) {
@@ -116,18 +121,17 @@ function dotsHtml(c, t, th, L, reduce, flyAt) {
     const style = [`--lk-dc:${col}`]
     let cls = 'lk-cb-dot'
     if (k < 1) {
-      // In flight from the lane side, on a curve, shrinking as it arrives.
+      // In flight from its lane's chip, on a curve, shrinking as it arrives. --lk-fx/--lk-fy is the offset
+      // from the dot's place to the chip: L.fly here, the measured one once a host places it (data-from).
       const e = io(k)
       const [fx, fy] = L.fly
-      const x = fx * (1 - e) + i * 0
-      const y = fy * (1 - e) - 26 * Math.sin(Math.PI * e)
-      style.push(`transform:translate(${n2(x)}px,${n2(y)}px) scale(${n2(1.5 - 0.5 * e)})`, `opacity:${n2(0.35 + 0.65 * Math.min(1, k * 3))}`)
+      style.push(`--lk-fx:${fx}px`, `--lk-fy:${fy}px`, `--lk-r:${n2(1 - e)}`, `--lk-arc:${n2(26 * Math.sin(Math.PI * e))}px`, `--lk-s:${n2(1.5 - 0.5 * e)}`, `opacity:${n2(0.35 + 0.65 * Math.min(1, k * 3))}`)
       cls += ' lk-cb-fly'
     } else {
       const land = reduce ? 1 : clamp01((t - at - FLY_S) / 0.6)
       if (land < 1) { style.push(`--lk-ring:${n2(land)}`); cls += ' lk-cb-landed' }
     }
-    out.push(`<i class="${cls}" title="${esc(String(s.role).toUpperCase())}${s.label ? ` · ${esc(s.label)}` : ''}${s.verified ? ' · verified' : ''}" style="${style.join(';')}"></i>`)
+    out.push(`<i class="${cls}"${k < 1 ? ` data-from="${esc(s.lane)}"` : ''} title="${esc(String(s.role).toUpperCase())}${s.label ? ` · ${esc(s.label)}` : ''}${s.verified ? ' · verified' : ''}" style="${style.join(';')}"></i>`)
   })
   return out.join('')
 }
@@ -199,7 +203,7 @@ export function renderContextBoard(view, t, o = {}) {
   const L = CB_LAYOUT[name]
   if (!tl) return `<section class="lk-cb" data-lk-cb="${name}"><header class="lk-head"><span class="lk-micro">CONTEXT</span></header></section>`
   const state = tl.at(t)
-  const board = contextBoard(state, t)
+  const board = contextBoard(state, t, { cap: L.cap })
   const pos = positions(tl, t, L, name, ease, o.reduce)
   const flyAt = c => (s, i) => Math.max(s.at, c.promotedAt ?? s.at) + (c.promotedAt != null && s.at <= c.promotedAt ? i * 0.16 : 0)
   // Cards to draw: visible now, plus any still leaving.
@@ -258,17 +262,18 @@ export function renderContextBoard(view, t, o = {}) {
   const count = state.ended == null && unheard ? `<span class="lk-cb-count"><i class="lk-cb-new"></i>${unheard} new</span>` : '<span class="lk-cb-count"></span>'
   // Kept to notes toast (call end + "keep that").
   let toast = ''
-  if (state.kept) {
+  if (state.kept?.topics.length) {
     const k = o.reduce ? 1 : io(clamp01((t - state.kept.at - 0.35) / ease))
     const what = state.kept.topics.map(x => x.title).join(' + ')
     const n = state.kept.topics.reduce((a, x) => a + x.cards.length, 0)
     toast = `<div class="lk-cb-toast" role="status" style="opacity:${n2(k)};transform:translate(-50%,${n2(14 * (1 - k))}px)"><span class="lk-cb-toast-ic">${NOTE}</span><span class="lk-cb-toast-main">Kept to notes</span><span class="lk-cb-toast-sum">${esc(what)} · ${n} card${n === 1 ? '' : 's'}</span></div>`
   } else if (state.ended != null) {
     const k = o.reduce ? 1 : io(clamp01((t - state.ended - 0.35) / ease))
-    toast = `<div class="lk-cb-toast lk-cb-toast-quiet" role="status" style="opacity:${n2(k)};transform:translate(-50%,${n2(14 * (1 - k))}px)"><span class="lk-cb-toast-main">Board cleared</span></div>`
+    toast = `<div class="lk-cb-toast lk-cb-toast-quiet" role="status" style="opacity:${n2(k)};transform:translate(-50%,${n2(14 * (1 - k))}px)"><span class="lk-cb-toast-main">${state.kept ? 'Nothing to keep on this topic' : 'Board cleared'}</span></div>`
   }
   const empty = !cards.length && !shelf && !toast ? `<li class="lk-cb-empty">Conclusions land here, one per question.</li>` : ''
-  const dev = o.wide ? renderVoiceSees(state, t, o) : ''
+  // The dev panel follows the board unless the host places it elsewhere (the wide panel puts it under the rail).
+  const dev = o.wide && !o.noDev ? renderVoiceSees(state, t, { ...o, tl }) : ''
   return `<section class="lk-cb" data-lk-cb="${name}" aria-label="Context board"><header class="lk-head"><span class="lk-micro">CONTEXT</span>${title}${count}</header>` +
     `<ol class="lk-cb-stack" style="--lk-cb-h:${n2(bottom)}px">${cards.join('')}${empty}</ol>` +
     `<ol class="lk-cb-shelf">${shelf}</ol>${toast}</section>${dev}`
@@ -293,16 +298,46 @@ function tintJson(obj, fresh = new Set()) {
     .replace(/(<\/span>: )(-?\d+(\.\d+)?|true|false|null)(?=[,}\]\n]|$)/g, '$1<span class="lk-j-n">$2</span>')
 }
 
-/** The dev panel: exactly what read_blackboard would hand the voice at t. Collapsible (o.dev). */
-export function renderVoiceSees(state, t, o = {}) {
-  const read = readContext(state, { t })
-  const open = o.dev !== false
+/** One readout as panel parts: tinted JSON lines and the one-line summary. */
+function readoutParts(read) {
   const lines = tintJson(read, new Set(read.new_since_last_read)).split('\n').map(l => {
     const ind = l.length - l.trimStart().length
     return `<span class="lk-j-l" style="padding-left:${ind + 2}ch">${l.trimStart()}</span>`
   }).join('')
-  const body = open ? `<pre class="lk-vs-json">${lines}</pre>` : ''
   const n = read.cards.length
-  return `<section class="lk-vs" data-open="${open}"><button type="button" class="lk-vs-head" data-lk-dev aria-expanded="${open}"><span class="lk-micro">WHAT THE VOICE SEES</span><span class="lk-vs-sum">${n} card${n === 1 ? '' : 's'} · ${read.open.length} open</span><span class="lk-cb-chev" style="transform:rotate(${open ? 180 : 0}deg)">${CHEV}</span></button>${body}</section>`
+  return { lines, sum: `${n} card${n === 1 ? '' : 's'} · ${read.open.length} open` }
+}
+
+const vsMemo = new WeakMap()
+/**
+ * The readout in force at t and the one before it (for the crossfade). The readout only changes at a
+ * snapshot (it reads no clock), so it is computed once per snapshot and memoized per timeline.
+ */
+function readoutStep(tl, t) {
+  let m = vsMemo.get(tl)
+  if (!m || m.n !== tl.snaps.length) vsMemo.set(tl, (m = { n: tl.snaps.length, parts: [], start: [] }))
+  const at = k => (Number.isFinite(tl.snaps[k].at) ? tl.snaps[k].at : 0)
+  const part = k => (m.parts[k] ??= readoutParts(readContext(tl.snaps[k].state, { t: at(k) })))
+  const same = (a, b) => a.lines === b.lines && a.sum === b.sum
+  const k = tl.index(t)
+  if (m.start[k] == null) { let j = k; while (j > 0 && same(part(j - 1), part(k))) j--; m.start[k] = j }
+  const j = m.start[k]
+  return { cur: part(k), prev: j > 0 ? part(j - 1) : null, at: at(j) }
+}
+
+/**
+ * The dev panel: exactly what read_blackboard would hand the voice at t. Closed unless o.dev is true.
+ * With a timeline (o.tl) a change crossfades over the theme ease (old out, new in) instead of snapping.
+ */
+export function renderVoiceSees(state, t, o = {}) {
+  const open = o.dev === true
+  const step = o.tl ? readoutStep(o.tl, t) : { cur: readoutParts(readContext(state, { t })), prev: null, at: -Infinity }
+  const ease = theme(o.theme).motion?.ease ?? 0.44
+  const k = step.prev && !o.reduce ? io(clamp01((t - step.at) / ease)) : 1
+  const fade = (pick, wrap) => (k >= 1 || pick(step.prev) === pick(step.cur) ? wrap(pick(step.cur), '') : wrap(pick(step.prev), ` style="opacity:${n2(1 - k)}"`) + wrap(pick(step.cur), ` style="opacity:${n2(k)}"`))
+  const xf = k < 1 ? ' lk-vs-xf' : ''
+  const body = open ? `<pre class="lk-vs-json${xf}">${fade(p => p.lines, (s, st) => `<span class="lk-vs-layer"${st}>${s}</span>`)}</pre>` : ''
+  const sum = `<span class="lk-vs-sum${xf}">${fade(p => p.sum, (s, st) => `<span${st}>${esc(s)}</span>`)}</span>`
+  return `<section class="lk-vs" data-open="${open}"><button type="button" class="lk-vs-head" data-lk-dev aria-expanded="${open}"><span class="lk-micro">WHAT THE VOICE SEES</span>${sum}<span class="lk-cb-chev" style="transform:rotate(${open ? 180 : 0}deg)">${CHEV}</span></button>${body}</section>`
 }
 
