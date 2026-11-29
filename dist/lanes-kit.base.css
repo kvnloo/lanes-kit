@@ -45,6 +45,13 @@
 @container (max-width: 560px) {
   .lk-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'stage' 'rail' 'feed'; }
 }
+/* Board v2, wide: the orb is the hero with the context board under it; the state-only rail on the right. */
+@container (min-width: 561px) {
+  .lk-panel[data-lk-board='v2'][data-lk-layout='wide'] .lk-grid {
+    grid-template-columns: minmax(440px, 1.25fr) minmax(0, 1fr); grid-template-rows: auto 1fr;
+    grid-template-areas: 'stage rail' 'feed rail';
+  }
+}
 .lk-orbit-host { line-height: 0; }
 .lk-orbit, .lk-orb { display: block; max-width: 100%; height: auto; overflow: visible; }
 .lk-planet { cursor: default; }
@@ -299,7 +306,7 @@
 .lk-cb-card {
   position: absolute; left: 0; right: 0; margin: 0; padding: 9px 12px; list-style: none;
   border: 1px solid var(--lk-border); border-radius: var(--lk-radius); background-color: var(--lk-surface);
-  clip-path: inset(-220px -600px 0 -600px round var(--lk-radius)); transform-origin: 50% 0;
+  clip-path: inset(-1200px -1200px 0 -1200px round var(--lk-radius)); transform-origin: 50% 0;
 }
 .lk-cb-card[data-leaving] { z-index: 0; }
 .lk-cb-x { position: absolute; left: 0; right: 0; top: 0; padding: 9px 12px; }
@@ -310,7 +317,8 @@
 .lk-cb-end { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 8px; }
 .lk-cb-dots { display: inline-flex; align-items: center; gap: 4px; }
 .lk-cb-dot { position: relative; display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--lk-dc); }
-.lk-cb-fly { box-shadow: 0 0 8px var(--lk-dc); z-index: 2; }
+/* a backer dot in flight: from its lane's chip (--lk-fx/--lk-fy, measured by the host) to its place, on an arc */
+.lk-cb-fly { box-shadow: 0 0 8px var(--lk-dc); z-index: 2; transform: translate(calc(var(--lk-fx, 0px) * var(--lk-r, 0)), calc(var(--lk-fy, 0px) * var(--lk-r, 0) - var(--lk-arc, 0px))) scale(var(--lk-s, 1)); }
 .lk-cb-landed::after { content: ''; position: absolute; inset: -1px; border-radius: 50%; border: 1.5px solid var(--lk-dc); transform: scale(calc(1 + 1.6 * var(--lk-ring))); opacity: calc(1 - var(--lk-ring)); }
 .lk-cb-conf { min-width: 3ch; font-family: var(--lk-mono); font-size: 12px; letter-spacing: 0.04em; color: var(--lk-fg); opacity: 0.8; text-align: right; }
 .lk-cb-verified { display: inline-flex; color: var(--lk-ok); }
@@ -374,6 +382,10 @@
 .lk-vs { margin-top: 16px; border: 1px solid var(--lk-border); border-radius: var(--lk-radius); background: color-mix(in srgb, var(--lk-solid, #161616) 80%, transparent); overflow: hidden; }
 .lk-vs-head { display: flex; align-items: center; gap: 10px; width: 100%; height: 40px; margin: 0; padding: 0 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .lk-vs-sum { flex: 1 1 auto; min-width: 0; font-family: var(--lk-mono); font-size: 12px; color: var(--lk-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a readout change crossfades: old and new stacked in one grid cell */
+.lk-vs-sum.lk-vs-xf, .lk-vs-json.lk-vs-xf { display: grid; }
+.lk-vs-sum.lk-vs-xf > span, .lk-vs-json.lk-vs-xf > .lk-vs-layer { grid-area: 1 / 1; min-width: 0; }
+.lk-vs-layer { display: block; }
 .lk-vs-json { margin: 0; padding: 10px 14px 14px 0; max-height: 440px; overflow: hidden; font: 12px/1.55 var(--lk-mono); color: var(--lk-fg); white-space: pre-wrap; overflow-wrap: anywhere; border-top: 1px solid var(--lk-border); }
 .lk-j-l { display: block; text-indent: -2ch; }
 .lk-j-k { color: var(--lk-muted); }

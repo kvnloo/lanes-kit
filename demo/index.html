@@ -74,7 +74,8 @@
     tsel.onchange = () => go('theme', tsel.value)
     document.getElementById('blurb').textContent = sc.blurb
     const el = document.getElementById('panel')
-    const panel = mountLanesPanel(el, { theme: themeName, size: 300, reduce: q.has('reduce'), orb: q.get('orb') ?? undefined, layout: q.get('layout') ?? 'auto', board: boardName, dev: q.get('dev') !== '0' })
+    // Board v2 on desktop: a bigger orb (the hero), with the board under it. ?dev=1 opens the voice panel.
+    const panel = mountLanesPanel(el, { theme: themeName, size: boardName === 'v2' ? 380 : 300, reduce: q.has('reduce'), orb: q.get('orb') ?? undefined, layout: q.get('layout') ?? 'auto', board: boardName, dev: q.get('dev') === '1' })
     // ?ui=8:history,11:close,12:lane=large-1,14.5:close scripts the phone sheet on the scenario clock,
     // so phone clips stay frame-exact (taps still work when no script is given).
     const uiScript = (q.get('ui') ?? '').split(',').filter(Boolean).map(s => { const [at, act] = s.split(':'); return { at: Number(at), act } }).sort((a, b) => a.at - b.at)

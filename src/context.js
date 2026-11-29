@@ -9,13 +9,14 @@
 //     it is verified or two independent lanes agree. Until then the drafts stay in the lane chips (off the
 //     board) and the card is a one-line OPEN line ("Why CI went red · Opus checking").
 //   - Agreement adds backers (dots) and raises confidence; it never adds a card.
-//   - Kinds: needs (a decision for the user, pinned) / conclusion / open / changed (revised after the user
-//     heard it). A correction to a HEARD card is the only interrupt; a correction to an unheard card
-//     silently replaces it (the replaced claim stays as history evidence under the card).
+//   - Kinds: needs (a decision for the user, pinned, even across topics, until answered) / conclusion /
+//     open / changed (revised after the user heard it). A correction to a HEARD card is the only interrupt;
+//     its new claim starts with no backers and re-earns them. A correction to an unheard card silently
+//     replaces it (the replaced claim stays as history evidence under the card).
 //   - At most `cap` (3-5) cards are visible, ranked: relevance to the current question > needs action >
 //     confidence. Overflow and every card of a previous TOPIC sit on the Earlier shelf, which fades after
 //     `fadeAfter` seconds. A barge-in bumps the epoch and voids in-flight work. At call end the board is
-//     discarded unless the user says "keep that".
+//     discarded unless the user says "keep that" (which keeps the current topic's cards only).
 //   - readContext(state) is the compact shape the voice gets from read_blackboard:
 //     {topic, cards: [...<= cap], open: [...], new_since_last_read: [...], interrupt}.
 //
@@ -90,7 +91,10 @@ export const isHeard = c => c.heardVersion != null && c.heardVersion === c.versi
 export function editSlot(card, at, state) {
   const refuted = new Set(card.evidence.filter(e => e.corrects != null).map(e => e.corrects))
   const groups = new Map()
+  // After a correction to a HEARD card, evidence from before it does not count: the new claim starts
+  // fresh and re-earns its backers (old backers never carry over).
   for (const e of card.evidence) {
+    if (card.floor != null && e.at < card.floor) continue
     if (!groups.has(e.claim)) groups.set(e.claim, { claim: e.claim, text: e.text, detail: e.detail ?? null, lanes: new Map(), verified: false, at: e.at, say: null })
     const g = groups.get(e.claim)
     const prev = g.lanes.get(e.lane)
@@ -107,14 +111,22 @@ export function editSlot(card, at, state) {
   // A claim that lost its standing (refuted, nothing better yet) falls back to OPEN.
   if (!win) {
     if (card.claim != null && refuted.has(card.claim)) {
-      card.history.push({ claim: card.claim, text: card.text, detail: card.detail, confidence: card.confidence, support: card.support, until: at })
+      card.history.push({ claim: card.claim, text: card.text, detail: card.detail, confidence: card.confidence, support: card.support, until: at, heard: isHeard(card) })
       Object.assign(card, { claim: null, text: null, detail: null, confidence: null, support: [], verified: false, version: card.version + 1, revisedAt: at })
     }
     return card
   }
   const support = [...win.lanes.values()].sort((a, b) => a.at - b.at)
   if (card.claim == null) {
+    // A heard claim that was refuted (the card fell back to OPEN while the correction re-earned backers)
+    // still counts as a correction when its replacement lands: CHANGED, and the interrupt.
+    const lost = card.history[card.history.length - 1]
+    const regained = lost?.heard && lost.until === card.revisedAt
     Object.assign(card, { claim: win.claim, text: win.text, detail: win.detail, confidence: win.confidence, support, verified: win.verified, promotedAt: at, version: card.version + 1 })
+    if (regained) {
+      card.changedAt = at
+      state.interrupts.push({ card: card.id, at, from: lost.text, to: win.text, say: win.say ?? `Correction: ${win.text}` })
+    }
   } else if (win.claim !== card.claim) {
     const heardOld = isHeard(card)
     card.history.push({ claim: card.claim, text: card.text, detail: card.detail, confidence: card.confidence, support: card.support, until: at })
@@ -138,7 +150,7 @@ function newCard(state, id, at, extra) {
     id, topic: state.topic, q: state.question, question: null, label: null, claim: null, text: null, detail: null,
     confidence: null, support: [], verified: false, evidence: [], history: [], working: [], needs: null,
     version: 0, createdAt: at, promotedAt: null, changedAt: null, revisedAt: null, speakingAt: null,
-    heardAt: null, heardVersion: null, shelvedAt: null, endedAt: null, ...extra
+    heardAt: null, heardVersion: null, shelvedAt: null, endedAt: null, floor: null, ...extra
   }
 }
 
@@ -153,7 +165,8 @@ export function contextReduce(prev, ev) {
   switch (ev.type) {
     case 'topic': {
       if (ev.id === s.topic) break
-      for (const c of s.cards) if (c.topic === s.topic && c.shelvedAt == null) c.shelvedAt = at
+      // An unanswered NEEDS YOU card stays pinned across topics until it is answered.
+      for (const c of s.cards) if (c.topic === s.topic && c.shelvedAt == null && !(c.needs && c.needs.resolved == null)) c.shelvedAt = at
       s.topic = ev.id
       s.topics.push({ id: ev.id, title: ev.title ?? ev.id, at })
       break
@@ -178,6 +191,7 @@ export function contextReduce(prev, ev) {
       const c = card(ev.slot)
       if (!c || c.shelvedAt != null || s.ended != null) break
       c.working = c.working.filter(w => w.lane !== ev.lane)
+      if (ev.corrects != null && ev.corrects === c.claim && isHeard(c)) c.floor = at
       c.evidence.push({ lane: ev.lane, role: ev.role ?? 'small', label: ev.label ?? null, claim: ev.claim ?? ev.text, text: ev.text ?? ev.claim, detail: ev.detail ?? null, confidence: ev.confidence ?? 0, verified: Boolean(ev.verified), corrects: ev.corrects ?? null, say: ev.say ?? null, at, epoch: ev.epoch ?? s.epoch })
       editSlot(c, at, s)
       break
@@ -210,7 +224,8 @@ export function contextReduce(prev, ev) {
     case 'end':
       s.ended = at
       for (const c of s.cards) if (c.endedAt == null) c.endedAt = at
-      s.kept = ev.keep ? { at, topics: s.topics.map(t => ({ ...t, cards: s.cards.filter(c => c.topic === t.id && c.claim != null && cardKind(c) !== 'resolved').map(c => ({ id: c.id, kind: cardKind(c), slot: c.question, claim: c.text })) })).filter(t => t.cards.length) } : null
+      // "keep that" keeps only the current topic's cards (same shape: a list of topics).
+      s.kept = ev.keep ? { at, topics: s.topics.filter(t => t.id === s.topic).map(t => ({ ...t, cards: s.cards.filter(c => c.topic === t.id && c.claim != null && cardKind(c) !== 'resolved').map(c => ({ id: c.id, kind: cardKind(c), slot: c.question, claim: c.text })) })).filter(t => t.cards.length) } : null
       break
     default:
       return prev
@@ -220,7 +235,8 @@ export function contextReduce(prev, ev) {
 
 /** Sort key: needs pinned > relevance to the current question > needs action > confidence > age. */
 export function rankCards(state) {
-  const live = state.cards.filter(c => c.topic === state.topic && c.shelvedAt == null && state.ended == null && cardKind(c) !== 'resolved')
+  // Live: this topic's unshelved cards, plus any unanswered NEEDS YOU card from an earlier topic (pinned).
+  const live = state.cards.filter(c => (c.topic === state.topic || cardKind(c) === 'needs') && c.shelvedAt == null && state.ended == null && cardKind(c) !== 'resolved')
   const key = c => {
     const kind = cardKind(c)
     return [kind === 'needs' ? 0 : 1, c.q === state.question ? 0 : 1, kind === 'changed' ? 0 : 1, -(c.confidence ?? -1), c.createdAt, state.cards.indexOf(c)]
@@ -235,12 +251,14 @@ export function rankCards(state) {
 
 /**
  * What the board shows at time `t`: up to `cap` visible cards, and the Earlier shelf (overflow plus
- * previous topics' cards that have not faded yet), grouped by topic.
+ * previous topics' cards that have not faded yet), grouped by topic. `opts.cap` lowers the cap for one
+ * view (the phone shows 4, desktop 5); it never raises it above the state's cap.
  */
-export function contextBoard(state, t = state.at) {
+export function contextBoard(state, t = state.at, opts = {}) {
   const ranked = rankCards(state)
-  const visible = ranked.slice(0, state.cap)
-  const overflow = ranked.slice(state.cap)
+  const cap = Math.min(state.cap, opts.cap ?? Infinity)
+  const visible = ranked.slice(0, cap)
+  const overflow = ranked.slice(cap)
   const shelf = []
   if (state.ended == null) {
     for (const top of state.topics) {

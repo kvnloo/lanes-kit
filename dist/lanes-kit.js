@@ -2197,7 +2197,11 @@ function noteHtml(lane, t, th, o, lanes2) {
   if (lane.state === "timeout") return `<p class="lk-note" data-note="timeout" style="opacity:${n2(fade(lane.stateAt))}">No answer in time. Dropped from this turn.</p>`;
   if (lane.state === "retrying") return `<p class="lk-note" data-note="retry" style="opacity:${n2(fade(lane.stateAt))}">${lane.prevLabel ? `Timed out on ${esc(lane.prevLabel)}. Retrying on ${esc(lane.label)}.` : "Retrying."}</p>`;
   if (lane.kind === "meta" && lane.to) return `<p class="lk-note" data-note="escalated" style="opacity:${n2(fade(lane.textAt))}">Escalated to ${esc(roleOf(lane.to))}.</p>`;
-  if (lane.superseded) return `<p class="lk-note" data-note="replaced" style="opacity:${n2(fade(lane.superseded.at))}">Replaced by ${esc(roleOf(lane.superseded.by))}.</p>`;
+  if (lane.superseded) {
+    const old = o.topicAt != null && lane.superseded.at < o.topicAt;
+    const op = old ? 1 - fade(o.topicAt) : fade(lane.superseded.at);
+    if (!old || op > 3e-3) return `<p class="lk-note" data-note="replaced" style="opacity:${n2(op)}">Replaced by ${esc(roleOf(lane.superseded.by))}.</p>`;
+  }
   return "";
 }
 function laneRow(lane, t, o = {}, lanes2 = []) {
@@ -2213,7 +2217,8 @@ function laneRow(lane, t, o = {}, lanes2 = []) {
   }
   if (rk <= 3e-3) return "";
   let words = "";
-  if (lane.superseded && !lane.text) {
+  if (o.noQuotes) {
+  } else if (lane.superseded && !lane.text) {
     words = `<p class="lk-words lk-struck">\u201C<s>${esc(lane.superseded.text)}</s>\u201D</p>`;
   } else if (lane.text) {
     const s = streamWords(lane.text, lane.textAt, t, o.reduce);
@@ -2519,6 +2524,7 @@ function editSlot(card, at, state) {
   const refuted = new Set(card.evidence.filter((e) => e.corrects != null).map((e) => e.corrects));
   const groups = /* @__PURE__ */ new Map();
   for (const e of card.evidence) {
+    if (card.floor != null && e.at < card.floor) continue;
     if (!groups.has(e.claim)) groups.set(e.claim, { claim: e.claim, text: e.text, detail: e.detail ?? null, lanes: /* @__PURE__ */ new Map(), verified: false, at: e.at, say: null });
     const g = groups.get(e.claim);
     const prev = g.lanes.get(e.lane);
@@ -2533,14 +2539,20 @@ function editSlot(card, at, state) {
   const win2 = promotable[0];
   if (!win2) {
     if (card.claim != null && refuted.has(card.claim)) {
-      card.history.push({ claim: card.claim, text: card.text, detail: card.detail, confidence: card.confidence, support: card.support, until: at });
+      card.history.push({ claim: card.claim, text: card.text, detail: card.detail, confidence: card.confidence, support: card.support, until: at, heard: isHeard(card) });
       Object.assign(card, { claim: null, text: null, detail: null, confidence: null, support: [], verified: false, version: card.version + 1, revisedAt: at });
     }
     return card;
   }
   const support = [...win2.lanes.values()].sort((a, b) => a.at - b.at);
   if (card.claim == null) {
+    const lost = card.history[card.history.length - 1];
+    const regained = lost?.heard && lost.until === card.revisedAt;
     Object.assign(card, { claim: win2.claim, text: win2.text, detail: win2.detail, confidence: win2.confidence, support, verified: win2.verified, promotedAt: at, version: card.version + 1 });
+    if (regained) {
+      card.changedAt = at;
+      state.interrupts.push({ card: card.id, at, from: lost.text, to: win2.text, say: win2.say ?? `Correction: ${win2.text}` });
+    }
   } else if (win2.claim !== card.claim) {
     const heardOld = isHeard(card);
     card.history.push({ claim: card.claim, text: card.text, detail: card.detail, confidence: card.confidence, support: card.support, until: at });
@@ -2584,6 +2596,7 @@ function newCard(state, id, at, extra) {
     heardVersion: null,
     shelvedAt: null,
     endedAt: null,
+    floor: null,
     ...extra
   };
 }
@@ -2597,7 +2610,7 @@ function contextReduce(prev, ev) {
   switch (ev.type) {
     case "topic": {
       if (ev.id === s.topic) break;
-      for (const c of s.cards) if (c.topic === s.topic && c.shelvedAt == null) c.shelvedAt = at;
+      for (const c of s.cards) if (c.topic === s.topic && c.shelvedAt == null && !(c.needs && c.needs.resolved == null)) c.shelvedAt = at;
       s.topic = ev.id;
       s.topics.push({ id: ev.id, title: ev.title ?? ev.id, at });
       break;
@@ -2628,6 +2641,7 @@ function contextReduce(prev, ev) {
       const c = card(ev.slot);
       if (!c || c.shelvedAt != null || s.ended != null) break;
       c.working = c.working.filter((w) => w.lane !== ev.lane);
+      if (ev.corrects != null && ev.corrects === c.claim && isHeard(c)) c.floor = at;
       c.evidence.push({ lane: ev.lane, role: ev.role ?? "small", label: ev.label ?? null, claim: ev.claim ?? ev.text, text: ev.text ?? ev.claim, detail: ev.detail ?? null, confidence: ev.confidence ?? 0, verified: Boolean(ev.verified), corrects: ev.corrects ?? null, say: ev.say ?? null, at, epoch: ev.epoch ?? s.epoch });
       editSlot(c, at, s);
       break;
@@ -2666,7 +2680,7 @@ function contextReduce(prev, ev) {
     case "end":
       s.ended = at;
       for (const c of s.cards) if (c.endedAt == null) c.endedAt = at;
-      s.kept = ev.keep ? { at, topics: s.topics.map((t) => ({ ...t, cards: s.cards.filter((c) => c.topic === t.id && c.claim != null && cardKind(c) !== "resolved").map((c) => ({ id: c.id, kind: cardKind(c), slot: c.question, claim: c.text })) })).filter((t) => t.cards.length) } : null;
+      s.kept = ev.keep ? { at, topics: s.topics.filter((t) => t.id === s.topic).map((t) => ({ ...t, cards: s.cards.filter((c) => c.topic === t.id && c.claim != null && cardKind(c) !== "resolved").map((c) => ({ id: c.id, kind: cardKind(c), slot: c.question, claim: c.text })) })).filter((t) => t.cards.length) } : null;
       break;
     default:
       return prev;
@@ -2674,7 +2688,7 @@ function contextReduce(prev, ev) {
   return s;
 }
 function rankCards(state) {
-  const live = state.cards.filter((c) => c.topic === state.topic && c.shelvedAt == null && state.ended == null && cardKind(c) !== "resolved");
+  const live = state.cards.filter((c) => (c.topic === state.topic || cardKind(c) === "needs") && c.shelvedAt == null && state.ended == null && cardKind(c) !== "resolved");
   const key2 = (c) => {
     const kind = cardKind(c);
     return [kind === "needs" ? 0 : 1, c.q === state.question ? 0 : 1, kind === "changed" ? 0 : 1, -(c.confidence ?? -1), c.createdAt, state.cards.indexOf(c)];
@@ -2686,10 +2700,11 @@ function rankCards(state) {
     return 0;
   });
 }
-function contextBoard(state, t = state.at) {
+function contextBoard(state, t = state.at, opts = {}) {
   const ranked = rankCards(state);
-  const visible = ranked.slice(0, state.cap);
-  const overflow = ranked.slice(state.cap);
+  const cap = Math.min(state.cap, opts.cap ?? Infinity);
+  const visible = ranked.slice(0, cap);
+  const overflow = ranked.slice(cap);
   const shelf = [];
   if (state.ended == null) {
     for (const top of state.topics) {
@@ -2763,8 +2778,8 @@ function contextTimeline(events = [], opts = {}) {
 
 // src/contextView.js
 var CB_LAYOUT = Object.freeze({
-  phone: { open: 44, conclusion: 64, changed: 84, needs: 72, gap: 8, fly: [-26, -86] },
-  wide: { open: 50, conclusion: 76, changed: 98, needs: 84, gap: 10, fly: [-150, -28] }
+  phone: { open: 44, conclusion: 64, changed: 84, needs: 72, gap: 8, fly: [-26, -86], cap: 4 },
+  wide: { open: 50, conclusion: 76, changed: 98, needs: 84, gap: 10, fly: [-150, -28], cap: 5 }
 });
 var FLY_S = 0.62;
 var SVG = (body2) => `<svg class="lk-glyph" viewBox="0 0 14 14" aria-hidden="true">${body2}</svg>`;
@@ -2782,7 +2797,7 @@ function kindStep(c, t) {
   return { kind: last[0], prev, at: last[1] };
 }
 function layoutOf(state, at, L) {
-  const b = contextBoard(state, at);
+  const b = contextBoard(state, at, { cap: L.cap });
   let y = 0;
   const items = /* @__PURE__ */ new Map();
   for (const c of b.visible) {
@@ -2852,9 +2867,7 @@ function dotsHtml(c, t, th, L, reduce, flyAt) {
     if (k < 1) {
       const e = io(k);
       const [fx, fy] = L.fly;
-      const x = fx * (1 - e) + i * 0;
-      const y = fy * (1 - e) - 26 * Math.sin(Math.PI * e);
-      style.push(`transform:translate(${n2(x)}px,${n2(y)}px) scale(${n2(1.5 - 0.5 * e)})`, `opacity:${n2(0.35 + 0.65 * Math.min(1, k * 3))}`);
+      style.push(`--lk-fx:${fx}px`, `--lk-fy:${fy}px`, `--lk-r:${n2(1 - e)}`, `--lk-arc:${n2(26 * Math.sin(Math.PI * e))}px`, `--lk-s:${n2(1.5 - 0.5 * e)}`, `opacity:${n2(0.35 + 0.65 * Math.min(1, k * 3))}`);
       cls += " lk-cb-fly";
     } else {
       const land = reduce ? 1 : clamp01((t - at - FLY_S) / 0.6);
@@ -2863,7 +2876,7 @@ function dotsHtml(c, t, th, L, reduce, flyAt) {
         cls += " lk-cb-landed";
       }
     }
-    out.push(`<i class="${cls}" title="${esc(String(s.role).toUpperCase())}${s.label ? ` \xB7 ${esc(s.label)}` : ""}${s.verified ? " \xB7 verified" : ""}" style="${style.join(";")}"></i>`);
+    out.push(`<i class="${cls}"${k < 1 ? ` data-from="${esc(s.lane)}"` : ""} title="${esc(String(s.role).toUpperCase())}${s.label ? ` \xB7 ${esc(s.label)}` : ""}${s.verified ? " \xB7 verified" : ""}" style="${style.join(";")}"></i>`);
   });
   return out.join("");
 }
@@ -2921,7 +2934,7 @@ function renderContextBoard(view, t, o = {}) {
   const L = CB_LAYOUT[name];
   if (!tl) return `<section class="lk-cb" data-lk-cb="${name}"><header class="lk-head"><span class="lk-micro">CONTEXT</span></header></section>`;
   const state = tl.at(t);
-  const board = contextBoard(state, t);
+  const board = contextBoard(state, t, { cap: L.cap });
   const pos = positions(tl, t, L, name, ease, o.reduce);
   const flyAt = (c) => (s, i) => Math.max(s.at, c.promotedAt ?? s.at) + (c.promotedAt != null && s.at <= c.promotedAt ? i * 0.16 : 0);
   const byId = (id) => state.cards.find((c) => c.id === id);
@@ -2974,17 +2987,17 @@ function renderContextBoard(view, t, o = {}) {
   const unheard = board.visible.filter((c) => c.claim != null && !isHeard(c) && cardKind(c) !== "open").length;
   const count = state.ended == null && unheard ? `<span class="lk-cb-count"><i class="lk-cb-new"></i>${unheard} new</span>` : '<span class="lk-cb-count"></span>';
   let toast = "";
-  if (state.kept) {
+  if (state.kept?.topics.length) {
     const k = o.reduce ? 1 : io(clamp01((t - state.kept.at - 0.35) / ease));
     const what = state.kept.topics.map((x) => x.title).join(" + ");
     const n3 = state.kept.topics.reduce((a, x) => a + x.cards.length, 0);
     toast = `<div class="lk-cb-toast" role="status" style="opacity:${n2(k)};transform:translate(-50%,${n2(14 * (1 - k))}px)"><span class="lk-cb-toast-ic">${NOTE}</span><span class="lk-cb-toast-main">Kept to notes</span><span class="lk-cb-toast-sum">${esc(what)} \xB7 ${n3} card${n3 === 1 ? "" : "s"}</span></div>`;
   } else if (state.ended != null) {
     const k = o.reduce ? 1 : io(clamp01((t - state.ended - 0.35) / ease));
-    toast = `<div class="lk-cb-toast lk-cb-toast-quiet" role="status" style="opacity:${n2(k)};transform:translate(-50%,${n2(14 * (1 - k))}px)"><span class="lk-cb-toast-main">Board cleared</span></div>`;
+    toast = `<div class="lk-cb-toast lk-cb-toast-quiet" role="status" style="opacity:${n2(k)};transform:translate(-50%,${n2(14 * (1 - k))}px)"><span class="lk-cb-toast-main">${state.kept ? "Nothing to keep on this topic" : "Board cleared"}</span></div>`;
   }
   const empty = !cards.length && !shelf && !toast ? `<li class="lk-cb-empty">Conclusions land here, one per question.</li>` : "";
-  const dev = o.wide ? renderVoiceSees(state, t, o) : "";
+  const dev = o.wide && !o.noDev ? renderVoiceSees(state, t, { ...o, tl }) : "";
   return `<section class="lk-cb" data-lk-cb="${name}" aria-label="Context board"><header class="lk-head"><span class="lk-micro">CONTEXT</span>${title}${count}</header><ol class="lk-cb-stack" style="--lk-cb-h:${n2(bottom)}px">${cards.join("")}${empty}</ol><ol class="lk-cb-shelf">${shelf}</ol>${toast}</section>${dev}`;
 }
 function compactJson(obj) {
@@ -3003,16 +3016,43 @@ function tintJson(obj, fresh = /* @__PURE__ */ new Set()) {
   const json = compactJson(obj);
   return esc(json).replace(/(&quot;[a-z_]+&quot;)(: )/g, '<span class="lk-j-k">$1</span>$2').replace(/(&quot;id&quot;<\/span>: )&quot;([a-z0-9-]+)&quot;/g, (m, k, id) => `${k}<span class="lk-j-s${fresh.has(id) ? " lk-j-fresh" : ""}">&quot;${id}&quot;</span>`).replace(/(<\/span>: )(-?\d+(\.\d+)?|true|false|null)(?=[,}\]\n]|$)/g, '$1<span class="lk-j-n">$2</span>');
 }
-function renderVoiceSees(state, t, o = {}) {
-  const read = readContext(state, { t });
-  const open = o.dev !== false;
+function readoutParts(read) {
   const lines = tintJson(read, new Set(read.new_since_last_read)).split("\n").map((l) => {
     const ind = l.length - l.trimStart().length;
     return `<span class="lk-j-l" style="padding-left:${ind + 2}ch">${l.trimStart()}</span>`;
   }).join("");
-  const body2 = open ? `<pre class="lk-vs-json">${lines}</pre>` : "";
   const n3 = read.cards.length;
-  return `<section class="lk-vs" data-open="${open}"><button type="button" class="lk-vs-head" data-lk-dev aria-expanded="${open}"><span class="lk-micro">WHAT THE VOICE SEES</span><span class="lk-vs-sum">${n3} card${n3 === 1 ? "" : "s"} \xB7 ${read.open.length} open</span><span class="lk-cb-chev" style="transform:rotate(${open ? 180 : 0}deg)">${CHEV}</span></button>${body2}</section>`;
+  return { lines, sum: `${n3} card${n3 === 1 ? "" : "s"} \xB7 ${read.open.length} open` };
+}
+var vsMemo = /* @__PURE__ */ new WeakMap();
+function readoutStep(tl, t) {
+  let m = vsMemo.get(tl);
+  if (!m || m.n !== tl.snaps.length) vsMemo.set(tl, m = { n: tl.snaps.length, parts: [], start: [] });
+  const at = (k2) => Number.isFinite(tl.snaps[k2].at) ? tl.snaps[k2].at : 0;
+  const part = (k2) => {
+    var _a;
+    return (_a = m.parts)[k2] ?? (_a[k2] = readoutParts(readContext(tl.snaps[k2].state, { t: at(k2) })));
+  };
+  const same = (a, b) => a.lines === b.lines && a.sum === b.sum;
+  const k = tl.index(t);
+  if (m.start[k] == null) {
+    let j2 = k;
+    while (j2 > 0 && same(part(j2 - 1), part(k))) j2--;
+    m.start[k] = j2;
+  }
+  const j = m.start[k];
+  return { cur: part(k), prev: j > 0 ? part(j - 1) : null, at: at(j) };
+}
+function renderVoiceSees(state, t, o = {}) {
+  const open = o.dev === true;
+  const step = o.tl ? readoutStep(o.tl, t) : { cur: readoutParts(readContext(state, { t })), prev: null, at: -Infinity };
+  const ease = theme(o.theme).motion?.ease ?? 0.44;
+  const k = step.prev && !o.reduce ? io(clamp01((t - step.at) / ease)) : 1;
+  const fade = (pick2, wrap) => k >= 1 || pick2(step.prev) === pick2(step.cur) ? wrap(pick2(step.cur), "") : wrap(pick2(step.prev), ` style="opacity:${n2(1 - k)}"`) + wrap(pick2(step.cur), ` style="opacity:${n2(k)}"`);
+  const xf = k < 1 ? " lk-vs-xf" : "";
+  const body2 = open ? `<pre class="lk-vs-json${xf}">${fade((p) => p.lines, (s, st) => `<span class="lk-vs-layer"${st}>${s}</span>`)}</pre>` : "";
+  const sum = `<span class="lk-vs-sum${xf}">${fade((p) => p.sum, (s, st) => `<span${st}>${esc(s)}</span>`)}</span>`;
+  return `<section class="lk-vs" data-open="${open}"><button type="button" class="lk-vs-head" data-lk-dev aria-expanded="${open}"><span class="lk-micro">WHAT THE VOICE SEES</span>${sum}<span class="lk-cb-chev" style="transform:rotate(${open ? 180 : 0}deg)">${CHEV}</span></button>${body2}</section>`;
 }
 
 // src/phone.js
@@ -3136,7 +3176,7 @@ function renderLaneChips(view, t, o = {}) {
   const ease = th.motion?.ease ?? 0.44;
   const focus = o.ui?.sheet ? o.ui.focus ?? null : null;
   const chips = [];
-  const backing = o.board === "v2" && view?.context ? new Set(contextBoard(view.context.at(t), t).visible.flatMap((c) => c.support.filter((s) => t >= s.at).map((s) => s.lane))) : null;
+  const backing = o.board === "v2" && view?.context ? new Set(contextBoard(view.context.at(t), t, { cap: CB_LAYOUT.phone.cap }).visible.flatMap((c) => c.support.filter((s) => t >= s.at).map((s) => s.lane))) : null;
   for (const lane of lanes2) {
     const k = laneIn(lane, t, th, o.reduce);
     if (k <= 3e-3) continue;
@@ -3336,17 +3376,21 @@ function renderCallLine(view, t, o = {}) {
 function panelParts(view, t, o = {}) {
   const th = theme(o.theme);
   const opts = { ...o, theme: th };
+  const v2 = o.board === "v2" && view?.context;
+  const railOpts = v2 ? { ...opts, noQuotes: true, topicAt: view.context.at(t).topics.at(-1)?.at ?? null } : opts;
   return {
     orbit: renderLaneOrbit(view, t, opts),
     call: renderCallLine(view, t, opts),
-    rail: renderLaneRail(view, t, opts),
-    feed: o.board === "v2" && view?.context ? renderContextBoard(view, t, { ...opts, wide: true }) : view?.feed ? renderBlackboardFeed(view.feed, t, { ...opts, lanes: view.lanes }) : ""
+    // v2: the 'What the voice sees' panel sits under the rail, so the board stays under the orb.
+    rail: renderLaneRail(view, t, railOpts) + (v2 ? renderVoiceSees(view.context.at(t), t, { ...opts, tl: view.context }) : ""),
+    feed: v2 ? renderContextBoard(view, t, { ...opts, wide: true, noDev: true }) : view?.feed ? renderBlackboardFeed(view.feed, t, { ...opts, lanes: view.lanes }) : ""
   };
 }
 function renderLanesPanel(view, t, o = {}) {
   if (o.layout === "phone") return renderPhonePanel(view, t, o);
   const p = panelParts(view, t, o);
-  return `<div class="lk-root lk-panel" data-lk-theme="${theme(o.theme).name}"><div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host">${p.orbit}</div><div class="lk-call-host">${p.call}</div></div><div class="lk-rail-host">${p.rail}</div><div class="lk-feed-host">${p.feed}</div></div></div>`;
+  const v2 = o.board === "v2" && view?.context ? ' data-lk-board="v2" data-lk-layout="wide"' : "";
+  return `<div class="lk-root lk-panel" data-lk-theme="${theme(o.theme).name}"${v2}><div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host">${p.orbit}</div><div class="lk-call-host">${p.call}</div></div><div class="lk-rail-host">${p.rail}</div><div class="lk-feed-host">${p.feed}</div></div></div>`;
 }
 
 // src/board.js
@@ -3737,6 +3781,20 @@ var setHtml = (el, html, cache3, k) => {
   cache3[k] = html;
   el.innerHTML = html;
 };
+function placeFlights(el) {
+  const sc = el.getBoundingClientRect().width / el.offsetWidth || 1;
+  for (const dot of el.querySelectorAll(".lk-cb-fly[data-from]")) {
+    const id = CSS.escape(dot.dataset.from);
+    const src = el.querySelector(`.lk-chips-host [data-lk-chip="${id}"] .lk-swatch, .lk-rail-host .lk-row[data-lane="${id}"] .lk-swatch`);
+    if (!src) continue;
+    dot.style.transform = "none";
+    const d = dot.getBoundingClientRect();
+    dot.style.transform = "";
+    const s = src.getBoundingClientRect();
+    dot.style.setProperty("--lk-fx", `${n2((s.left + s.width / 2 - (d.left + d.width / 2)) / sc)}px`);
+    dot.style.setProperty("--lk-fy", `${n2((s.top + s.height / 2 - (d.top + d.height / 2)) / sc)}px`);
+  }
+}
 var WIDE_SKELETON = '<div class="lk-grid"><div class="lk-stage"><div class="lk-orbit-host"></div><div class="lk-call-host"></div></div><div class="lk-rail-host"></div><div class="lk-feed-host"></div></div>';
 function mountLanesPanel(el, opts = {}) {
   const th = theme(opts.theme);
@@ -3744,7 +3802,7 @@ function mountLanesPanel(el, opts = {}) {
   el.dataset.lkTheme = th.name;
   const board = opts.board === "v2" ? "v2" : "v1";
   el.dataset.lkBoard = board;
-  let devOpen = opts.dev !== false;
+  let devOpen = opts.dev === true;
   const want = opts.layout ?? "auto";
   const pick2 = () => want === "auto" ? (el.clientWidth || el.getBoundingClientRect?.().width || 1e4) < PHONE_MAX ? "phone" : "wide" : want;
   let layout = null;
@@ -3786,6 +3844,7 @@ function mountLanesPanel(el, opts = {}) {
       setHtml(el.querySelector(".lk-sheet-body"), p.body, cache3, "body");
       el.style.setProperty("--lk-sheet", n2(p.sheet));
       el.querySelector(".lk-sheet").toggleAttribute("data-open", p.sheet > 0.5);
+      if (board === "v2") placeFlights(el);
       return;
     }
     const parts = panelParts(view, t, o);
@@ -3793,6 +3852,7 @@ function mountLanesPanel(el, opts = {}) {
     setHtml(host("call"), parts.call, cache3, "call");
     setHtml(host("rail"), parts.rail, cache3, "rail");
     setHtml(host("feed"), parts.feed, cache3, "feed");
+    if (board === "v2") placeFlights(el);
   }, { fps: opts.fps, reduce: opts.reduce });
   build();
   const animateUi = () => {

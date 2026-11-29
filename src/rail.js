@@ -92,7 +92,12 @@ function noteHtml(lane, t, th, o, lanes) {
   if (lane.state === 'timeout') return `<p class="lk-note" data-note="timeout" style="opacity:${n2(fade(lane.stateAt))}">No answer in time. Dropped from this turn.</p>`
   if (lane.state === 'retrying') return `<p class="lk-note" data-note="retry" style="opacity:${n2(fade(lane.stateAt))}">${lane.prevLabel ? `Timed out on ${esc(lane.prevLabel)}. Retrying on ${esc(lane.label)}.` : 'Retrying.'}</p>`
   if (lane.kind === 'meta' && lane.to) return `<p class="lk-note" data-note="escalated" style="opacity:${n2(fade(lane.textAt))}">Escalated to ${esc(roleOf(lane.to))}.</p>`
-  if (lane.superseded) return `<p class="lk-note" data-note="replaced" style="opacity:${n2(fade(lane.superseded.at))}">Replaced by ${esc(roleOf(lane.superseded.by))}.</p>`
+  if (lane.superseded) {
+    // A replaced draft from before the current topic (o.topicAt, board v2) is old news: its note fades out.
+    const old = o.topicAt != null && lane.superseded.at < o.topicAt
+    const op = old ? 1 - fade(o.topicAt) : fade(lane.superseded.at)
+    if (!old || op > 0.003) return `<p class="lk-note" data-note="replaced" style="opacity:${n2(op)}">Replaced by ${esc(roleOf(lane.superseded.by))}.</p>`
+  }
   return ''
 }
 
@@ -110,7 +115,9 @@ export function laneRow(lane, t, o = {}, lanes = []) {
   }
   if (rk <= 0.003) return ''
   let words = ''
-  if (lane.superseded && !lane.text) {
+  if (o.noQuotes) {
+    // Board v2: state only (role, model, badges, pill); the answers live on the board, drafts in the lane.
+  } else if (lane.superseded && !lane.text) {
     words = `<p class="lk-words lk-struck">“<s>${esc(lane.superseded.text)}</s>”</p>`
   } else if (lane.text) {
     const s = streamWords(lane.text, lane.textAt, t, o.reduce)
