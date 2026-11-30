@@ -5373,24 +5373,34 @@ function mountVoiceOrb(el, opts = {}) {
   el.dataset.lkTheme = th.name;
   if (typeof adapter.mount === "function") return adapter.mount(el, { ...opts, theme: th });
   let state = opts.state ?? "idle";
+  let level2 = opts.level;
   let prev = null;
   let since = null;
   let loop;
   loop = createLoop((t, _o, reduce) => {
-    el.innerHTML = renderVoiceOrb(state, t, { theme: th, size: opts.size, reduce, orb: opts.orb, prev, since });
+    el.innerHTML = renderVoiceOrb(state, t, { theme: th, size: opts.size, reduce, orb: opts.orb, prev, since, level: level2 });
   }, opts);
   loop.start();
-  return { setState(s) {
-    if (s !== state) {
-      prev = state;
-      since = loop.clock();
-      state = s;
+  return {
+    setState(s) {
+      if (s !== state) {
+        prev = state;
+        since = loop.clock();
+        state = s;
+      }
+      loop.kick();
+    },
+    /** A host's smoothed 0..1 voice level (mic or playback); orbs that take one (jarvis-orb) liven with it. */
+    setLevel(v) {
+      level2 = Math.max(0, Math.min(1, Number(v) || 0));
+      loop.kick();
+    },
+    seek: (t) => loop.seek(t),
+    destroy() {
+      loop.destroy();
+      el.innerHTML = "";
     }
-    loop.kick();
-  }, seek: (t) => loop.seek(t), destroy() {
-    loop.destroy();
-    el.innerHTML = "";
-  } };
+  };
 }
 function mountLaneOrbit(el, opts = {}) {
   let loop;

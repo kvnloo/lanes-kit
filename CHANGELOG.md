@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `mountVoiceOrb(...).setLevel(0..1)`: a host passes its mic / playback level to any orb that takes one. Clamped; NaN is
+  silence. Lets a host app drive a single orb (see "Driving one orb from a host app" in the README).
+
 ## 0.2.0
 
 The Jarvis orb joins as the third orb family, with its own design language, and the context board (board v2) arrives.
