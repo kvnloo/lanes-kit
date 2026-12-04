@@ -194,6 +194,11 @@ registerOrbAdapter('my-orb', {
 mountLanesPanel(el, { theme: 'talk', orb: 'my-orb' })   // or set `orb` on a theme
 ```
 
+- **Driving one orb from a host app** (a desktop app's thinking indicator, say). `mountVoiceOrb(el, { orb, theme, size, state })`
+  returns `{ setState, setLevel, seek, destroy }`: `setState('thinking')` follows the call state, `setLevel(0..1)` passes
+  the mic or playback level to orbs that take one (the Jarvis orb livens with it), `destroy()` cleans up. Hermes Desktop's
+  `orbs.renderers` plugin area wraps exactly this (`lanesKitOrb(mountVoiceOrb, { orb: 'jarvis-orb' })`), so any orb you
+  register here is one line there.
 - `marks` must be pure in `(state, t)` so films stay frame-exact. `prev` / `since` say which state it is
   changing from and when, so the adapter can make the transition in the library's own way.
 - **thinking-orbs** (the default): the library's nine discrete animations at native speed. The layer never
