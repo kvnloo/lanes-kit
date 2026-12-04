@@ -34,7 +34,7 @@
 }
 .lk-root[data-lk-theme='dash'] { --lk-solid: #15130f; }
 .lk-panel[data-lk-layout='phone'][data-lk-theme='dash'] .lk-cap-lead { font-size: 23px; font-weight: 600; line-height: 1.22; }
-.lk-panel[data-lk-layout='phone'][data-lk-theme='dash'] .lk-chip { border-color: rgba(240, 220, 174, 0.16); border-top-color: rgba(255, 240, 205, 0.3); background-image: linear-gradient(180deg, rgba(255, 244, 216, 0.06), rgba(255, 244, 216, 0) 60%); }
+.lk-panel[data-lk-layout='phone'][data-lk-theme='dash'] .lk-chip { border-color: rgba(240, 220, 174, 0.18); }
 .lk-panel[data-lk-layout='phone'][data-lk-theme='dash'] .lk-know-item { background-image: linear-gradient(180deg, rgba(255, 244, 216, 0.05), rgba(255, 244, 216, 0) 42%); border-color: rgba(240, 220, 174, 0.14); border-top-color: rgba(255, 240, 205, 0.28); box-shadow: none; }
 .lk-panel[data-lk-layout='phone'][data-lk-theme='dash'] .lk-sheet { border-top-color: rgba(255, 240, 205, 0.34); }
 /* dash: champagne gold reads as light (bright on black, a light rim), glass cards with a top sheen */

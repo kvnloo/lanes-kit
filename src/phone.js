@@ -4,9 +4,9 @@
 //   1. a status strip: what the voice is doing (said once), the council round, the epoch chip;
 //   2. the orb and its orbit (no slate, no SVG text), the hero;
 //   3. the conversation caption: your line, then what the voice is saying, the biggest text on screen;
-//   4. lanes as one-line chips (role ring, short model name, state glyph), no quotes;
-//   5. "what we know": the board once, newest first, each entry tagged with its lane; a correction
+//   4. "what we know": the board once, newest first, each entry tagged with its lane; a correction
 //      carries the draft it replaced as one struck line; a barge-in folds the cancelled epoch into one line;
+//   5. a dock of one-line lane controls (role ring, short model name, state glyph), no quotes;
 //   6. a bottom sheet (now-playing style) with the full history, every lane's words, or one lane's detail.
 // Pure like the rest: phoneParts(view, t, o) -> HTML strings. `o.ui` = {sheet, at, focus} drives the sheet;
 // its progress is computed from `o.uiT` (the mount's real-time clock, or t for scripted clips).
@@ -175,8 +175,9 @@ export function renderLaneChips(view, t, o = {}) {
       `${jarvisNative(th) ? laneDotHtml(lane, view?.fx, t, th, o.reduce) : '<span class="lk-swatch" aria-hidden="true"><i></i></span>'}<span class="lk-chip-name">${esc(shortLabel(lane))}</span>` +
       `<span class="lk-chip-state" role="img" aria-label="${esc(g.word)}"><span class="lk-glyph-wrap"${spin}>${g.g}</span></span></button>`)
   }
-  if (!chips.length) return `<div class="lk-chips lk-chips-empty"><span class="lk-micro">LANES</span><span class="lk-chips-note">${lanes.length ? 'All lanes done.' : 'No helper lanes yet.'}</span></div>`
-  return `<div class="lk-chips" role="group" aria-label="Helper lanes">${chips.join('')}</div>`
+  const title = `<header class="lk-dock-head"><span class="lk-micro">HELPER LANES</span>${chips.length ? `<span class="lk-count">${chips.length}</span>` : ''}</header>`
+  if (!chips.length) return `${title}<div class="lk-chips lk-chips-empty"><span class="lk-chips-note">${lanes.length ? 'All lanes done.' : 'No helper lanes yet.'}</span></div>`
+  return `${title}<div class="lk-chips" role="group" aria-label="Helper lanes">${chips.join('')}</div>`
 }
 
 // ------------------------------------------------------------------ what we know
@@ -289,7 +290,7 @@ export function renderKnowFeed(feed, t, o = {}) {
   }).join('')
   const current = rows.filter(r => r.item && r.item.view === 'current').length
   return `<section class="lk-know" aria-label="What we know"><header class="lk-head"><span class="lk-micro">WHAT WE KNOW</span><span class="lk-count">${current ? `${current} current` : ''}</span></header>` +
-    `<ol class="lk-know-list">${html || '<li class="lk-empty">Answers land here as lanes write them.</li>'}</ol></section>`
+    `<ol class="lk-know-list" tabindex="0" aria-label="Findings, newest first">${html || '<li class="lk-empty">Answers land here as lanes write them.</li>'}</ol></section>`
 }
 
 // ------------------------------------------------------------------ the sheet
@@ -314,7 +315,7 @@ export function renderSheetPeek(view, t, o = {}) {
   // Short enough for 360 px in a monospace theme: the write count only when nothing else needs saying.
   const extra = [replaced ? `${replaced} replaced` : '', cancelled ? `${cancelled} cancelled` : ''].filter(Boolean)
   const sum = focus ? esc(focus.label ?? focus.id) : (extra.length ? extra.join(' · ') : `${items.length} write${items.length === 1 ? '' : 's'}`)
-  return `<span class="lk-grip" aria-hidden="true"></span><span class="lk-sheet-title">${esc(title)}</span><span class="lk-sheet-sum">${sum}</span>` +
+  return `<span class="lk-sheet-title">${esc(title)}</span><span class="lk-sheet-sum">${sum}</span>` +
     `<span class="lk-chev" aria-hidden="true" style="transform:rotate(${Math.round(180 * k)}deg)">${SVG('<path d="M3.5 8.8L7 5.3l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>')}</span>`
 }
 
@@ -348,7 +349,7 @@ export function phoneParts(view, t, o = {}) {
 }
 
 /** The phone panel's skeleton: persistent hosts, so the sheet keeps its scroll position across frames. */
-export const PHONE_SKELETON = '<div class="lk-phone"><div class="lk-top-host"></div><div class="lk-orbit-host"></div><div class="lk-caption-host"></div><div class="lk-chips-host"></div><div class="lk-know-host"></div></div>' +
+export const PHONE_SKELETON = '<div class="lk-phone"><div class="lk-top-host"></div><div class="lk-orbit-host"></div><div class="lk-caption-host"></div><div class="lk-know-host"></div><div class="lk-chips-host"></div></div>' +
   '<div class="lk-scrim" data-lk-scrim></div><section class="lk-sheet" aria-label="Details"><button type="button" class="lk-sheet-peek" data-lk-sheet aria-expanded="false"></button><div class="lk-sheet-body"></div></section>'
 
 /** One whole phone frame as a string (pure; films and tests). */
@@ -356,7 +357,7 @@ export function renderPhonePanel(view, t, o = {}) {
   const th = theme(o.theme)
   const p = phoneParts(view, t, o)
   return `<div class="lk-root lk-panel" data-lk-theme="${th.name}" data-lk-layout="phone" style="--lk-sheet:${n2(p.sheet)}">` +
-    `<div class="lk-phone"><div class="lk-top-host">${p.top}</div><div class="lk-orbit-host">${p.orbit}</div><div class="lk-caption-host">${p.caption}</div><div class="lk-chips-host">${p.chips}</div><div class="lk-know-host">${p.know}</div></div>` +
+    `<div class="lk-phone"><div class="lk-top-host">${p.top}</div><div class="lk-orbit-host">${p.orbit}</div><div class="lk-caption-host">${p.caption}</div><div class="lk-know-host">${p.know}</div><div class="lk-chips-host">${p.chips}</div></div>` +
     `<div class="lk-scrim" data-lk-scrim></div><section class="lk-sheet" aria-label="Details"${p.sheet > 0.5 ? ' data-open' : ''}><button type="button" class="lk-sheet-peek" data-lk-sheet aria-expanded="${p.sheet > 0.5}">${p.peek}</button><div class="lk-sheet-body">${p.body}</div></section></div>`
 }
 

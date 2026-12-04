@@ -4618,8 +4618,9 @@ function renderLaneChips(view, t, o = {}) {
     if (flash > 0) style.push(`--lk-flash:${n2(flash)}`);
     chips.push(`<button type="button" class="lk-chip${flash > 0 ? " lk-chip-flash" : ""}" data-lk-chip="${esc(lane.id)}" data-role="${esc(lane.role)}" data-state="${esc(lane.state ?? "idle")}" aria-pressed="${focus === lane.id}" title="${esc(String(lane.role).toUpperCase())} \xB7 ${esc(lane.label ?? lane.id)} \xB7 ${esc(g.word)}" style="${style.join(";")}">${jarvisNative(th) ? laneDotHtml(lane, view?.fx, t, th, o.reduce) : '<span class="lk-swatch" aria-hidden="true"><i></i></span>'}<span class="lk-chip-name">${esc(shortLabel(lane))}</span><span class="lk-chip-state" role="img" aria-label="${esc(g.word)}"><span class="lk-glyph-wrap"${spin}>${g.g}</span></span></button>`);
   }
-  if (!chips.length) return `<div class="lk-chips lk-chips-empty"><span class="lk-micro">LANES</span><span class="lk-chips-note">${lanes2.length ? "All lanes done." : "No helper lanes yet."}</span></div>`;
-  return `<div class="lk-chips" role="group" aria-label="Helper lanes">${chips.join("")}</div>`;
+  const title = `<header class="lk-dock-head"><span class="lk-micro">HELPER LANES</span>${chips.length ? `<span class="lk-count">${chips.length}</span>` : ""}</header>`;
+  if (!chips.length) return `${title}<div class="lk-chips lk-chips-empty"><span class="lk-chips-note">${lanes2.length ? "All lanes done." : "No helper lanes yet."}</span></div>`;
+  return `${title}<div class="lk-chips" role="group" aria-label="Helper lanes">${chips.join("")}</div>`;
 }
 function who2(author, lanes2) {
   const lane = lanes2.find((l) => l.id === author);
@@ -4716,7 +4717,7 @@ function renderKnowFeed(feed, t, o = {}) {
     return wait + bump;
   }).join("");
   const current = rows.filter((r) => r.item && r.item.view === "current").length;
-  return `<section class="lk-know" aria-label="What we know"><header class="lk-head"><span class="lk-micro">WHAT WE KNOW</span><span class="lk-count">${current ? `${current} current` : ""}</span></header><ol class="lk-know-list">${html || '<li class="lk-empty">Answers land here as lanes write them.</li>'}</ol></section>`;
+  return `<section class="lk-know" aria-label="What we know"><header class="lk-head"><span class="lk-micro">WHAT WE KNOW</span><span class="lk-count">${current ? `${current} current` : ""}</span></header><ol class="lk-know-list" tabindex="0" aria-label="Findings, newest first">${html || '<li class="lk-empty">Answers land here as lanes write them.</li>'}</ol></section>`;
 }
 function sheetOpen(ui, uiT, th, reduce) {
   if (!ui) return 0;
@@ -4735,7 +4736,7 @@ function renderSheetPeek(view, t, o = {}) {
   const title = focus ? `${String(focus.role).toUpperCase()} lane` : "History";
   const extra = [replaced ? `${replaced} replaced` : "", cancelled ? `${cancelled} cancelled` : ""].filter(Boolean);
   const sum = focus ? esc(focus.label ?? focus.id) : extra.length ? extra.join(" \xB7 ") : `${items.length} write${items.length === 1 ? "" : "s"}`;
-  return `<span class="lk-grip" aria-hidden="true"></span><span class="lk-sheet-title">${esc(title)}</span><span class="lk-sheet-sum">${sum}</span><span class="lk-chev" aria-hidden="true" style="transform:rotate(${Math.round(180 * k)}deg)">${SVG2('<path d="M3.5 8.8L7 5.3l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>')}</span>`;
+  return `<span class="lk-sheet-title">${esc(title)}</span><span class="lk-sheet-sum">${sum}</span><span class="lk-chev" aria-hidden="true" style="transform:rotate(${Math.round(180 * k)}deg)">${SVG2('<path d="M3.5 8.8L7 5.3l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>')}</span>`;
 }
 function renderSheetBody(view, t, o = {}) {
   const lanes2 = view?.lanes ?? [];
@@ -4762,11 +4763,11 @@ function phoneParts(view, t, o = {}) {
     sheet: k
   };
 }
-var PHONE_SKELETON = '<div class="lk-phone"><div class="lk-top-host"></div><div class="lk-orbit-host"></div><div class="lk-caption-host"></div><div class="lk-chips-host"></div><div class="lk-know-host"></div></div><div class="lk-scrim" data-lk-scrim></div><section class="lk-sheet" aria-label="Details"><button type="button" class="lk-sheet-peek" data-lk-sheet aria-expanded="false"></button><div class="lk-sheet-body"></div></section>';
+var PHONE_SKELETON = '<div class="lk-phone"><div class="lk-top-host"></div><div class="lk-orbit-host"></div><div class="lk-caption-host"></div><div class="lk-know-host"></div><div class="lk-chips-host"></div></div><div class="lk-scrim" data-lk-scrim></div><section class="lk-sheet" aria-label="Details"><button type="button" class="lk-sheet-peek" data-lk-sheet aria-expanded="false"></button><div class="lk-sheet-body"></div></section>';
 function renderPhonePanel(view, t, o = {}) {
   const th = theme(o.theme);
   const p = phoneParts(view, t, o);
-  return `<div class="lk-root lk-panel" data-lk-theme="${th.name}" data-lk-layout="phone" style="--lk-sheet:${n2(p.sheet)}"><div class="lk-phone"><div class="lk-top-host">${p.top}</div><div class="lk-orbit-host">${p.orbit}</div><div class="lk-caption-host">${p.caption}</div><div class="lk-chips-host">${p.chips}</div><div class="lk-know-host">${p.know}</div></div><div class="lk-scrim" data-lk-scrim></div><section class="lk-sheet" aria-label="Details"${p.sheet > 0.5 ? " data-open" : ""}><button type="button" class="lk-sheet-peek" data-lk-sheet aria-expanded="${p.sheet > 0.5}">${p.peek}</button><div class="lk-sheet-body">${p.body}</div></section></div>`;
+  return `<div class="lk-root lk-panel" data-lk-theme="${th.name}" data-lk-layout="phone" style="--lk-sheet:${n2(p.sheet)}"><div class="lk-phone"><div class="lk-top-host">${p.top}</div><div class="lk-orbit-host">${p.orbit}</div><div class="lk-caption-host">${p.caption}</div><div class="lk-know-host">${p.know}</div><div class="lk-chips-host">${p.chips}</div></div><div class="lk-scrim" data-lk-scrim></div><section class="lk-sheet" aria-label="Details"${p.sheet > 0.5 ? " data-open" : ""}><button type="button" class="lk-sheet-peek" data-lk-sheet aria-expanded="${p.sheet > 0.5}">${p.peek}</button><div class="lk-sheet-body">${p.body}</div></section></div>`;
 }
 
 // src/panel.js
@@ -5247,7 +5248,7 @@ function mountLanesPanel(el, opts = {}) {
   const measure = () => {
     dims = { w: el.clientWidth || dims.w, h: el.clientHeight || dims.h };
   };
-  const orbFit = () => Math.round(Math.max(190, Math.min(270, dims.w * 0.64, dims.h * 0.285)));
+  const orbFit = () => Math.round(Math.max(164, Math.min(232, dims.w * 0.56, dims.h * 0.25)));
   function build() {
     measure();
     layout = pick2();
@@ -5267,7 +5268,17 @@ function mountLanesPanel(el, opts = {}) {
       host("orbit").innerHTML = p.orbit;
       setHtml(host("caption"), p.caption, cache3, "caption");
       setHtml(host("chips"), p.chips, cache3, "chips");
-      setHtml(host("know"), p.know, cache3, "know");
+      const know = host("know");
+      if (cache3.know !== p.know) {
+        const list = know.querySelector(".lk-know-list");
+        if (list && p.know.startsWith('<section class="lk-know"')) {
+          const next = document.createElement("template");
+          next.innerHTML = p.know;
+          know.querySelector(".lk-count").textContent = next.content.querySelector(".lk-count").textContent;
+          list.replaceChildren(...next.content.querySelector(".lk-know-list").childNodes);
+          cache3.know = p.know;
+        } else setHtml(know, p.know, cache3, "know");
+      }
       const peek = el.querySelector(".lk-sheet-peek");
       setHtml(peek, p.peek, cache3, "peek");
       peek.setAttribute("aria-expanded", String(p.sheet > 0.5));
